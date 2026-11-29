@@ -1,3 +1,4 @@
+from enum import Enum
 import os
 from pathlib import Path
 from typing import Any
@@ -33,11 +34,21 @@ class MCPServerConfig(BaseModel):
             raise ValueError("MCP Server can not have both 'command' (stdio) and 'url' (http/sse)")
 
         return self
+    
+class ApprovalPolicy(str,Enum):
+    ON_REQUEST = "on-request"
+    ON_FAILURE = "on-failure"
+    AUTO = "auto"
+    AUTO_EDIT = "auto-edit"
+    NEVER = "never"
+    YOLO = "yolo"
 
 class Config(BaseModel):
     model : ModelConfig = Field(default_factory=ModelConfig)
     cwd :  Path = Field(default_factory=Path.cwd)
+    shell_environment : ShellEnvironmentPolicy = Field(default_factory=ShellEnvironmentPolicy)
 
+    approval_policy : ApprovalPolicy = ApprovalPolicy.ON_REQUEST 
     max_turns : int = 100
     mcp_servers : dict[str,MCPServerConfig] = Field(default_factory=dict)
     allowed_tools : list[str] | None = Field(...,description="If set, only these tools are availabile for the agent")
