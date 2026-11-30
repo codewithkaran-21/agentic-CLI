@@ -60,6 +60,10 @@ class ToolConfirmation:
     tool_name : str 
     params : dict[str,Any]
     description : str 
+    diff : FileDiff | None = None 
+    affected_paths : list[Path] = field(default_factory=list)
+    command : str | None = None
+    is_dangeorus : bool = False
 
 
 class ToolKind(str , Enum):

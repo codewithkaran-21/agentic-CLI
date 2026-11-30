@@ -13,6 +13,7 @@ from rich.table import Table
 from rich.theme import Theme
 
 from config.config import Config
+from tool.base import ToolConfirmation
 from utils.paths import display_path_rel_to_cwd
 from utils.text import truncate_text
 
@@ -550,4 +551,37 @@ class TUI:
         self.console.print()
         self.console.print(panel)
 
-    
+
+    def handle_confirmation(self, confirmation : ToolConfirmation) -> bool
+        output = [
+            Text(confirmation.tool_name,style="tool"),
+            Text(confirmation.description,style="code")
+        ]
+
+        if confirmation.command:
+            output.append(Text(f"$ {confirmation.command}", styel="warning"))
+
+        if confirmation.diff:
+            diff_text = confirmation.diff.to_diff()
+            output.append(
+                Syntax(
+                    diff_text,
+                    "diff",
+                    theme="monokai",
+                    word_wrap=True
+                )
+            )   
+
+        self.console.print()
+        self.console.print(
+            Panel(
+                Group(*output),
+                title = Text("Approval required" , style="warning"),
+                title_align="left",
+                border_style="warning",
+                box=box.ROUNDED,
+                padding = (1,2)
+            )
+        )
+
+        response = Prompt

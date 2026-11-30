@@ -1,5 +1,6 @@
 from pathlib import Path
 from typing import Any
+from saftey.approval import ApprovalContext, ApprovalDecision, ApprovalManager
 from tool.subagents import SubagentTool, get_default_subagent_definitions
 from config.config import Config
 from tool.base import Tool, ToolInvocation, ToolResult 
@@ -61,7 +62,7 @@ class ToolRegistry:
         return [tool.to_openai_schema() for tool in self.get_tools()]
 
 
-    async def invoke(self , name : str , params: dict[str , Any] , cwd  : Path) -> ToolResult:
+    async def invoke(self , name : str , params: dict[str , Any] , cwd  : Path, approval_manager : ApprovalManager | None = None) -> ToolResult:
         tool = self.get(name)
         if tool is None:
             return ToolResult.error_result(
@@ -85,6 +86,28 @@ class ToolRegistry:
             params=params,
             cwd=cwd
         )
+
+        if approval_manager:
+            confirmation = await tool.get_confirmation()
+            if confirmation:
+                context = ApprovalContext(
+                    tool_name=name,
+                    params = params,
+                    is_mutating=tool.is_mutating(params),
+                    affected_paths=confirmation.affected_paths,
+                    command=confirmation.command,
+                    is_dangerous=confirmation.is_dangerous
+                )
+
+                decision = await approval_manager.check_approval(context)
+                if decision == ApprovalDecision.REJECTED:
+                    return ToolResult.error_result(f"Operation rejected by saftey policy") 
+
+                elif decision == ApprovalDecision.NEEDS_CONFIRMATION:
+                    approved = await approval_manager.request_confirmation(confirmation)
+
+                    if not approved:
+                        return ToolResult.error_result("User rejetced the operation")
 
         try:
             result = await tool.execute(invocation)
