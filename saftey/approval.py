@@ -84,7 +84,7 @@ def is_safe_command(command : str) -> bool:
     return False
 
 class ApprovalManager:
-    def __init__(self, approval_policy : ApprovalPolicy , cwd : Path , confirmation_callback : Callable[[ToolConfirmation] , Awaitable[bool]] | None = None) -> None:
+    def __init__(self, approval_policy : ApprovalPolicy , cwd : Path , confirmation_callback : Callable[[ToolConfirmation] , bool] | None = None) -> None:
         self.approval_policy = approval_policy
         self.cwd = cwd 
         self.confirmation_callback = confirmation_callback
@@ -137,9 +137,9 @@ class ApprovalManager:
 
         return ApprovalDecision.APPROVED
 
-    async def request_confirmation(self, confirmation : ToolConfirmation) -> bool:
+    def request_confirmation(self, confirmation : ToolConfirmation) -> bool:
         if self.confirmation_callback:
-            result = await self.confirmation_callback(confirmation)
+            result = self.confirmation_callback(confirmation)
 
             return result
         return True

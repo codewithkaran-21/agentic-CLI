@@ -7,6 +7,7 @@ from config.config import Config
 from config.loader import get_data_dir
 from context.compaction import ChatCompactor
 from context.manager import ContextManager
+from hooks.hooks_system import HookSystem
 from saftey.approval import ApprovalManager
 from tool.discovery import ToolDiscoveryManager
 from tool.mcp.mcp_manager import MCPManager
@@ -23,6 +24,7 @@ class Session:
         self.mcp_manager = MCPManager(self.config)
         self.chat_compactor = ChatCompactor(self.client)
         self.approval_manager = ApprovalManager(self.config.approval , self.config.cwd)
+        self.hook_system = HookSystem(config)
         self.session_id = str(uuid.uuid4())
         self.created_at = datetime.now()
         self.updated_at = datetime.now()

@@ -1,5 +1,6 @@
 from pathlib import Path
 from typing import Any
+from hooks.hooks_system import HookSystem
 from saftey.approval import ApprovalContext, ApprovalDecision, ApprovalManager
 from tool.subagents import SubagentTool, get_default_subagent_definitions
 from config.config import Config
@@ -62,33 +63,38 @@ class ToolRegistry:
         return [tool.to_openai_schema() for tool in self.get_tools()]
 
 
-    async def invoke(self , name : str , params: dict[str , Any] , cwd  : Path, approval_manager : ApprovalManager | None = None) -> ToolResult:
+    async def invoke(self , name : str , params: dict[str , Any] , cwd  : Path, hook_system : HookSystem , approval_manager : ApprovalManager | None = None) -> ToolResult:
         tool = self.get(name)
         if tool is None:
-            return ToolResult.error_result(
+            result = ToolResult.error_result(
                 f"Unknown tool: {name}",
                 metadata={
-                    {"tool name":name}
+                    "tool_name": name
                 }
             )
 
+            await hook_system.trigger_after_tool(name , params , result)
+            return result
+
         validation_errors = tool.validate_params(params)
         if validation_errors:
-            return ToolResult.error_result(
+            result = ToolResult.error_result(
                 f"Invalid Paramaters: (';'.join{validation_errors})",
                 metadata = {
                     "tool_name":name,
                     "validation_errors" : validation_errors
                 }
             )
-
+            await hook_system.trigger_after_tool(name , params , result)
+            return result
+        await hook_system.trigger_before_tool(name , params)
         invocation = ToolInvocation(
             params=params,
             cwd=cwd
         )
 
         if approval_manager:
-            confirmation = await tool.get_confirmation()
+            confirmation = await tool.get_confirmation(invocation)
             if confirmation:
                 context = ApprovalContext(
                     tool_name=name,
@@ -101,26 +107,32 @@ class ToolRegistry:
 
                 decision = await approval_manager.check_approval(context)
                 if decision == ApprovalDecision.REJECTED:
-                    return ToolResult.error_result(f"Operation rejected by saftey policy") 
+                    result = ToolResult.error_result(f"Operation rejected by saftey policy") 
+
+                    await hook_system.trigger_after_tool(name , params , result)
+                    return result
 
                 elif decision == ApprovalDecision.NEEDS_CONFIRMATION:
-                    approved = await approval_manager.request_confirmation(confirmation)
+                    approved = approval_manager.request_confirmation(confirmation)
 
                     if not approved:
-                        return ToolResult.error_result("User rejetced the operation")
+                        result = ToolResult.error_result("User rejetced the operation")
+                        await hook_system.trigger_after_tool(name , params , result)
+                        return result
 
         try:
             result = await tool.execute(invocation)
 
         except Exception as e:
             logger.exception(f"Tool {name} raied unexpected error")
-            return ToolResult.error_result(
+            result = ToolResult.error_result(
                 f"internal Server Error : {str(e)}",
                 metadata={
                     "tool_name":name,
 
                 }
             )
+        await hook_system.trigger_after_tool(name , params , result)
         return result
 
 def create_default_registry(config:Config) -> ToolRegistry:

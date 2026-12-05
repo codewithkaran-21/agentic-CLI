@@ -2,6 +2,7 @@ from pathlib import Path
 import re
 from typing import Any , Tuple
 from rich import box
+# from rich.prompt import prom
 from rich.console import Console 
 from rich.theme import Theme
 from rich.rule import Rule
@@ -11,7 +12,6 @@ from rich.syntax import Syntax
 from rich.panel import Panel
 from rich.table import Table
 from rich.theme import Theme
-
 from config.config import Config
 from tool.base import ToolConfirmation
 from utils.paths import display_path_rel_to_cwd
@@ -552,7 +552,7 @@ class TUI:
         self.console.print(panel)
 
 
-    def handle_confirmation(self, confirmation : ToolConfirmation) -> bool
+    def handle_confirmation(self, confirmation : ToolConfirmation) -> bool:
         output = [
             Text(confirmation.tool_name,style="tool"),
             Text(confirmation.description,style="code")
@@ -584,4 +584,19 @@ class TUI:
             )
         )
 
-        response = Prompt
+
+## Commands
+
+# - `/help` - Show this help
+# - `/exit` or `/quit` - Exit the agent
+# - `/clear` - Clear conversation history
+# - `/config` - Show current configuration
+# - `/model <name>` - Change the model
+# - `/approval <mode>` - Change approval mode
+# - `/stats` - Show session statistics
+# - `/tools` - List available tools
+# - `/mcp` - Show MCP server status
+# - `/save` - Save current session
+# - `/checkpoint [name]` - Create a checkpoint
+# - `/checkpoints` - List available checkpoints
+# - `/restore <checkpoint_id>` - R
