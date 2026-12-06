@@ -1,3 +1,5 @@
+from typing import Any
+
 from config.config import Config
 from tool.mcp.client import MCPClient, MCPSeverStatus
 import asyncio
@@ -58,3 +60,10 @@ class MCPManager:
         await asyncio.gather(*disconnection_task , return_exceptions=True)
         self._clients.clear()
         self._initialized = False
+
+    def get_all_servers(self) -> list[dict[str, Any]]:
+        for name, client in self._clients.items():
+            server_info = {
+                "name" : name ,
+                "status" : client.status
+            }

@@ -1,11 +1,11 @@
 from __future__ import annotations
 from pathlib import Path
 from typing import AsyncGenerator, Awaitable, Callable
-
 from agent.events import AgentEvent , AgentEventType
 from agent.session import Session
 from client.response import StreamEventType, TokenUsage, ToolCall, ToolResultMessage
 from config.config import Config 
+from prompts.system import create_loop_breaker_prompt
 from tool.base import ToolConfirmation
 from tool.register import create_default_registry
 

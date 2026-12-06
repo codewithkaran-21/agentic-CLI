@@ -1,7 +1,7 @@
 from datetime import datetime
 import json
+from typing import Any
 import uuid
-
 from client.llm_client import LLMClient
 from config.config import Config
 from config.loader import get_data_dir
@@ -76,6 +76,17 @@ class Session:
         self.updated_at = datetime.now() 
 
         return self._turn_count
+
+    def get_stats(self) -> dict[str, Any]:
+        return {
+            "session_id" : self.session_id,
+            "created_at" : self.created_at.isoformat(),
+            "turn_count" : self._turn_count,
+            "message_count" : self.context_manager.message_count,
+            "tokem_usage" : self.context_manager.total_usage,
+            "tools_count" : len(self.tool_registry.get_tools()),
+            "mcp_servers" : len(self.tool_registry.connected_mcp_servers)
+        }
 
 
     
