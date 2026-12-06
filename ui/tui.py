@@ -39,6 +39,25 @@ AGENT_THEME = Theme({
     "tool.mcp": "bold cyan",
 })
 
+SLASH_COMMANDS = [
+    ("/help", "Show all available slash commands"),
+    ("/commands", "Show all available slash commands"),
+    ("/exit, /quit", "Exit the agent"),
+    ("/clear", "Clear conversation history"),
+    ("/config", "Show the current configuration"),
+    ("/model <name>", "Change the model"),
+    ("/approval <mode>", "Change the approval mode"),
+    ("/stats", "Show session statistics"),
+    ("/tools", "List available tools"),
+    ("/mcp", "Show MCP server status"),
+    ("/save", "Save the current session"),
+    ("/checkpoint [name]", "Create a checkpoint"),
+    ("/checkpoints", "List available checkpoints"),
+    ("/restore <checkpoint_id>", "Restore a checkpoint"),
+    ("/sessions", "List saved sessions"),
+    ("/resume <session_id>", "Resume a saved session"),
+]
+
 
 _console : Console | None = None
 
@@ -597,31 +616,32 @@ class TUI:
         return Confirm.ask("Approve?", console=self.console, default=False)
 
     def show_help(self) -> None:
-        help_text = """## Commands
+        self.print_slash_commands()
+        self.console.print(
+            Text(
+                "\nTips:\n"
+                "- Just type your message to chat with the agent\n"
+                "- The agent can read, write, and execute code\n"
+                "- Some operations require approval (can be configured)",
+                style="code",
+            )
+        )
 
-- `/help` - Show this help
-- `/exit` or `/quit` - Exit the agent
-- `/clear` - Clear conversation history
-- `/config` - Show current configuration
-- `/model <name>` - Change the model
-- `/approval <mode>` - Change approval mode
-- `/stats` - Show session statistics
-- `/tools` - List available tools
-- `/mcp` - Show MCP server status
-- `/save` - Save current session
-- `/checkpoint [name]` - Create a checkpoint
-- `/checkpoints` - List available checkpoints
-- `/restore <checkpoint_id>` - Restore a checkpoint
-- `/sessions` - List saved sessions
-- `/resume <session_id>` - Resume a saved session
+    def print_slash_commands(self) -> None:
+        table = Table(
+            title=Text("Slash Commands", style="highlight"),
+            box=box.ROUNDED,
+            border_style="border",
+            expand=True,
+            padding=(0, 1),
+        )
+        table.add_column("Command", style="highlight", no_wrap=True)
+        table.add_column("Description", style="code")
 
-## Tips
+        for command, description in SLASH_COMMANDS:
+            table.add_row(command, description)
 
-- Just type your message to chat with the agent
-- The agent can read, write, and execute code
-- Some operations require approval (can be configured)"""
-
-        self.console.print(Markdown(help_text))
+        self.console.print(table)
 
 
 

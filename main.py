@@ -32,9 +32,10 @@ class CLI:
             lines=[
                 f"model: {self.config.model_name}",
                 f"cwd: {self.config.cwd}",
-                "commands /help /config /approval /model /exit",
+                "Type /help or /commands to see all slash commands",
             ]
         )
+        self.tui.print_slash_commands()
         async with Agent(self.config, confirmation_callback = self.tui.handle_confirmation) as agent:
             self.agent = agent
             while True:
@@ -130,7 +131,7 @@ class CLI:
         if cmd_name == "/exit" or cmd_name == "/quit":
             return False
 
-        elif cmd_name == "/help":
+        elif cmd_name in {"/help", "/commands", "/"}:
             self.tui.show_help()
 
         elif cmd_name == "/clear":
