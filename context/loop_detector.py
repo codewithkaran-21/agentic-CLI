@@ -10,12 +10,12 @@ class LoopDetector:
         self.max_cycle_length = 3
         self._history : deque[str] = deque(maxlen=20)
 
-    def record_actiopn(self,action_type : str , **details: Any) -> None:
+    def record_action(self,action_type : str , **details: Any) -> None:
         output = [action_type]
 
         if action_type == "tool_call":
             output.append(details.get("tool_name",""))
-            args = details.get("tool_args",{})
+            args = details.get("args", details.get("tool_args",{}))
 
             if isinstance(args,dict):
                 for k in sorted(args.keys()):
@@ -32,13 +32,13 @@ class LoopDetector:
         if len(self._history) < 2:
             return None 
 
-        if len(self._history) > self.max_exact_repeats:
+        if len(self._history) >= self.max_exact_repeats:
             recent = list(self._history)[-self.max_exact_repeats:]
 
             if len(set(recent)) == 1:
                 return f"Same action repeated {self.max_exact_repeats} times"
 
-        if len(self._history) > self.max_cycle_length * 2:
+        if len(self._history) >= 4:
             history = list(self._history)
 
             for cycle_len in range(2, min(self.max_cycle_length + 1, len(history) // 2 + 1)):

@@ -48,9 +48,10 @@ class LLMClient:
         client = self.get_client()
         
         kwargs = {
-            "model": "nvidia/nemotron-3.5-super-vl:free",
+            "model": self.config.model_name,
             "messages": messages,
             "stream": stream,
+            "temperature": self.config.temperature,
         }
 
         if tools:
@@ -76,16 +77,7 @@ class LLMClient:
                         type = StreamEventType.ERROR,
                         error = f"Rate Limit Exceeded : {e}",
                     )
-            except RateLimitError as e:
-                if attempt < self._max_retries:
-                    wait_time = 2**attempt
-                    await asyncio.sleep(wait_time)
-                else:
-                    yield StreamEvent(
-                        type = StreamEventType.ERROR,
-                        error = f"Rate Limit Exceeded : {e}",
-                    )
-                return
+                    return
             except APIConnectionError as e:
                 if attempt < self._max_retries:
                     wait_time = 2**attempt
@@ -107,7 +99,7 @@ class LLMClient:
             
 
 
-    async def _stream_response(self , client : AsyncOpenAI , kwargs : list[dict[str,Any]]) -> AsyncGenerator[StreamEvent , None]:
+    async def _stream_response(self , client : AsyncOpenAI , kwargs : dict[str,Any]) -> AsyncGenerator[StreamEvent , None]:
 
         response = await client.chat.completions.create(**kwargs)
 
@@ -200,8 +192,13 @@ class LLMClient:
 
 
 
-    async def _non_stream_response(self , client : AsyncOpenAI , kwargs : list[dict[str,Any]]) -> StreamEvent:
+    async def _non_stream_response(self , client : AsyncOpenAI , kwargs : dict[str,Any]) -> StreamEvent:
         response = await client.chat.completions.create(**kwargs)
+        if not response.choices:
+            return StreamEvent(
+                type=StreamEventType.ERROR,
+                error="Empty response from model",
+            )
         choice = response.choices[0]
         message = choice.message
 
@@ -223,12 +220,14 @@ class LLMClient:
 
 
         usage = None
-        if message.usage:
+        if getattr(response, "usage", None):
+            details = getattr(response.usage, "prompt_tokens_details", None)
+            cached = getattr(details, "cached_tokens", None) if details else None
             usage = TokenUsage(
                 prompt_tokens = response.usage.prompt_tokens,
                 completion_tokens = response.usage.completion_tokens,
                 total_tokens = response.usage.total_tokens,
-                cached_tokens = response.usage.cached_tokens,
+                cached_tokens = cached if cached is not None else 0,
             )
 
         return StreamEvent(

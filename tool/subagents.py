@@ -1,11 +1,11 @@
 from config.config import Config
 from dataclasses import dataclass
 from tool.base import Tool, ToolInvocation, ToolResult
-from pydantic import Field
+from pydantic import BaseModel, Field
 import asyncio
 
 
-class SubAgentParams:
+class SubAgentParams(BaseModel):
     goal : str = Field(...,description="The specific task or goal for the subagent to accomplish")
 
 @dataclass
@@ -21,7 +21,7 @@ class SubAgentDefinition:
 class SubagentTool(Tool):
     def __init__(self , config : Config , definition :SubAgentDefinition):
         super().__init__(config)
-        self.definiton = definition
+        self.definition = definition
 
     @property
     def name(self)->str:
@@ -29,7 +29,7 @@ class SubagentTool(Tool):
 
     @property
     def description(self) -> str:
-        return f"subagent_{self.definiton.description}"
+        return self.definition.description
 
     schema = SubAgentParams
 
@@ -42,10 +42,10 @@ class SubagentTool(Tool):
             return ToolResult.error_result("No goal specified for subagent")
 
         config_dict = self.config.to_dict()
-        config_dict['max_turns'] = self.definiton.max_turns
+        config_dict['max_turns'] = self.definition.max_turns
 
-        if self.definiton.allowed_tools:
-            config_dict['allowed_tools'] = self.definiton.allowed_tools
+        if self.definition.allowed_tools:
+            config_dict['allowed_tools'] = self.definition.allowed_tools
 
         subagent_config = Config(**config_dict)
 
@@ -64,18 +64,17 @@ class SubagentTool(Tool):
         """
 
         tool_calls = []
-        final_resoponse = None
+        final_response = None
         error = None
-        terminate_response = None
+        terminate_response = "completed"
 
         try:
             async with Agent(subagent_config) as agent:
-                deadline = (
-                    asyncio.get_event_loop().time() + self.definiton.timeout_seconds
-                )
+                loop = asyncio.get_running_loop()
+                deadline = loop.time() + self.definition.timeout_seconds
                 async for event in agent.run(prompt):
 
-                    if asyncio.get_event_loop().time() > deadline:
+                    if loop.time() > deadline:
                         terminate_response = "timeout"
                         final_response = "Sub-agent timed out"
                         break
@@ -83,10 +82,10 @@ class SubagentTool(Tool):
                     if event.type == AgentEventType.TOOL_CALL_START:
                         tool_calls.append(event.data.get("name"))
                     elif event.type == AgentEventType.TEXT_COMPLETE:
-                        final_resoponse = event.data.get("content")
+                        final_response = event.data.get("content")
                     elif event.type == AgentEventType.AGENT_END:
-                        if final_resoponse is None:
-                            final_resoponse = event.data.get("response")
+                        if final_response is None:
+                            final_response = event.data.get("response")
                     elif event.type == AgentEventType.AGENT_ERROR:
                         terminate_response = "error"
                         error = event.data.get("error","Unknown")
@@ -98,11 +97,11 @@ class SubagentTool(Tool):
             error = str(e)
             final_response = f"Sub-agent failed: {e}"
 
-        result = f"""Sub-agent '{self.definiton.name}' completed.
+        result = f"""Sub-agent '{self.definition.name}' completed.
         Termination: {terminate_response}
         Tool called: {','.join(tool_calls) if tool_calls else 'None'}
         Result:
-        {final_resoponse or 'No Response'}
+        {final_response or 'No Response'}
         """
 
         if error:

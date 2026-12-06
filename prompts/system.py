@@ -23,7 +23,7 @@ def get_system_prompt(config : Config, user_memory: str | None = None , tool : l
         parts.append(_get_memory_section(user_memory))
 
     if tool:
-        parts.append()
+        parts.append(_get_tool_guidelines_section(tool))
 
     return "\n\n".join(parts)
 
@@ -206,7 +206,7 @@ def _get_shell_info() -> str:
     import os 
     import sys 
 
-    if sys.platform == "drawin":
+    if sys.platform == "darwin":
         return os.environ.get("SHELL","/bin/zsh")
     elif sys.platform == "win32":
         return "PowerShell/cmd.exe"
@@ -215,15 +215,28 @@ def _get_shell_info() -> str:
         return os.environ.get("SHELL", "/bin/bash")
 
 def _get_tool_guidelines_section(tools : list[Tool]) -> str:
-     """Generate tool usage guidelines.""" 
-     regular_tools = [t for t in tools if not t.name.startswith("subagent_")]
-     subagent_tools= [t for t in tools if t.name.startswith("subagent_")]
+    """Generate tool usage guidelines."""
+    regular_tools = [t for t in tools if not t.name.startswith("subagent_")]
+    subagent_tools = [t for t in tools if t.name.startswith("subagent_")]
 
-     guidelines = """# Tool Usage Guidelines
+    lines = [
+        "# Tool Usage Guidelines",
+        "",
+        "You have access to the following tools to accomplish your tasks:",
+        "",
+    ]
+    for t in regular_tools:
+        desc = t.description.splitlines()[0] if t.description else ""
+        lines.append(f"- `{t.name}`: {desc}")
 
-You have access to the following tools to accomplish your tasks:
+    if subagent_tools:
+        lines.append("")
+        lines.append("## Subagents")
+        for t in subagent_tools:
+            desc = t.description.splitlines()[0] if t.description else ""
+            lines.append(f"- `{t.name}`: {desc}")
 
-"""
+    return "\n".join(lines)
 
 def get_compression_propmt() -> str:
     return """Provide a detailed continuation prompt for resuming this work. The new session will NOT have access to our conversation history.

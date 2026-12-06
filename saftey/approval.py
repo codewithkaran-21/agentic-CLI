@@ -1,3 +1,4 @@
+import inspect
 import re
 from dataclasses import dataclass
 from enum import Enum
@@ -78,13 +79,13 @@ def is_dangerous_command(command : str) -> bool:
 
 def is_safe_command(command : str) -> bool:
     for pattern in SAFE_PATTERNS:
-        if re.search(pattern , command , re.IGNROECASE):
+        if re.search(pattern , command , re.IGNORECASE):
             return True 
 
     return False
 
 class ApprovalManager:
-    def __init__(self, approval_policy : ApprovalPolicy , cwd : Path , confirmation_callback : Callable[[ToolConfirmation] , bool] | None = None) -> None:
+    def __init__(self, approval_policy : ApprovalPolicy , cwd : Path , confirmation_callback : Callable[[ToolConfirmation] , bool | Awaitable[bool]] | None = None) -> None:
         self.approval_policy = approval_policy
         self.cwd = cwd 
         self.confirmation_callback = confirmation_callback
@@ -117,30 +118,31 @@ class ApprovalManager:
     async def check_approval(self , context : ApprovalContext) -> ApprovalDecision:
         if not context.is_mutating:
             return ApprovalDecision.APPROVED
+        if self.approval_policy == ApprovalPolicy.YOLO:
+            return ApprovalDecision.APPROVED
         if context.command:
-            decision = self._asses_command_saftey(context.command)
-
-            if decision != ApprovalDecision.NEEDS_CONFIRMATION:
-                return decision
+            return self._asses_command_saftey(context.command)
+        resolved_cwd = self.cwd.resolve()
         for path in context.affected_paths:
-            path_decision = ApprovalDecision.NEEDS_CONFIRMATION
-            if path.is_relative_to(self.cwd):
-                return ApprovalDecision.APPROVED
-            else:
-                return path_decision
+            if not path.resolve().is_relative_to(resolved_cwd):
+                if self.approval_policy == ApprovalPolicy.NEVER:
+                    return ApprovalDecision.REJECTED
+                return ApprovalDecision.NEEDS_CONFIRMATION
 
         if context.is_dangerous:
-            if self.approval_policy == ApprovalDecision.YOLO:
+            if self.approval_policy == ApprovalPolicy.NEVER:
+                return ApprovalDecision.REJECTED
+            if self.approval_policy in {ApprovalPolicy.AUTO, ApprovalPolicy.ON_FAILURE}:
                 return ApprovalDecision.APPROVED
-
             return ApprovalDecision.NEEDS_CONFIRMATION
 
         return ApprovalDecision.APPROVED
 
-    def request_confirmation(self, confirmation : ToolConfirmation) -> bool:
+    async def request_confirmation(self, confirmation : ToolConfirmation) -> bool:
         if self.confirmation_callback:
             result = self.confirmation_callback(confirmation)
-
-            return result
+            if inspect.isawaitable(result):
+                return bool(await result)
+            return bool(result)
         return True
         

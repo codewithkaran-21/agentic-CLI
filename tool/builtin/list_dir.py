@@ -17,15 +17,15 @@ class ListDirTool(Tool):
     name = "list_dir"
     description = "List content of directory"
     kind = ToolKind.READ
-    shema = ListDirParams          
+    schema = ListDirParams          
 
 
-    async def exexute(self , invocation : ToolInvocation) -> ToolResult:
+    async def execute(self , invocation : ToolInvocation) -> ToolResult:
         params = ListDirParams(**invocation.params)
 
-        dir_path = resolve_path(invocation.path,params.path)
+        dir_path = resolve_path(invocation.cwd,params.path)
 
-        if not dir_path.is_exists() or not dir_path.is_dir():
+        if not dir_path.exists() or not dir_path.is_dir():
             return ToolResult.error_result(f"Directory does not exist: {dir_path}")
 
         try:

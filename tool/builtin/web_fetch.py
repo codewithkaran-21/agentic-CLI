@@ -1,6 +1,5 @@
 from urllib.parse import urlparse
 import httpx
-from ddgs import DDGS
 from pydantic import BaseModel , Field
 from tool.base import Tool, ToolInvocation, ToolKind, ToolResult
 
@@ -11,14 +10,14 @@ class WebFetchParams(BaseModel):
         30,
         ge=5,
         le=120,
-        description = "Result timeout in seconds (default 120)"
+        description = "Request timeout in seconds (default 30)"
     ) 
 
 
 class WebFetchTool(Tool):
 
     name = "web_fetch"
-    description = ""
+    description = "Fetch the text content of a web page via HTTP GET."
     kind = ToolKind.NETWORK
     schema = WebFetchParams
 

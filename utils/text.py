@@ -12,7 +12,7 @@ def count_tokens(text:str,model:str)->int:
     tokenizer = get_tokenizer(model)
 
     if tokenizer:
-        len(tokenizer(text))
+        return len(tokenizer(text))
     
     return estimate_tokens(text)
 
@@ -30,7 +30,7 @@ preserve_lines: bool = True,):
     target_tokens = max_tokens - suffix_tokens
 
     if target_tokens <= 0:
-        suffix.strip()
+        return suffix.strip()
 
     if preserve_lines:
         return _truncate_by_lines(text , target_tokens , suffix , model)

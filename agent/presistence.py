@@ -1,12 +1,13 @@
 from __future__ import annotations 
 
 
-from dataclasses import dataclass
-import datetime
+from dataclasses import dataclass, field
+from datetime import datetime
 import json
 import os
 from typing import Any
 
+from client.response import TokenUsage
 from config.loader import get_data_dir
 
 
@@ -17,24 +18,33 @@ class SessionSnapshot:
     updated_at : datetime
     turn_count : int 
     messages : list[dict[str,Any]]
+    total_usage : TokenUsage = field(default_factory=TokenUsage)
 
     def to_dict(self) -> dict[str,Any]:
         return {
             "session_id": self.session_id,
-            "created_at": self.created_at,
-            "updated_at": self.updated_at,
+            "created_at": self.created_at.isoformat(),
+            "updated_at": self.updated_at.isoformat(),
             "turn_count": self.turn_count,
-            "messages" : self.messages
+            "messages" : self.messages,
+            "total_usage": {
+                "prompt_tokens": self.total_usage.prompt_tokens,
+                "completion_tokens": self.total_usage.completion_tokens,
+                "total_tokens": self.total_usage.total_tokens,
+                "cached_tokens": self.total_usage.cached_tokens,
+            },
         }
 
     @classmethod
     def from_dict(cls, data : dict[str,Any]) -> SessionSnapshot:
+        usage_data = data.get("total_usage") or {}
         return cls(
             session_id = data["session_id"],
-            created_at = data["created_at"],
-            updated_at = data["updated_at"],
+            created_at = datetime.fromisoformat(data["created_at"]),
+            updated_at = datetime.fromisoformat(data["updated_at"]),
             turn_count = data["turn_count"],
             messages = data["messages"],
+            total_usage = TokenUsage(**usage_data),
         )
 
 class PresistenceManager:
@@ -43,6 +53,9 @@ class PresistenceManager:
         self.sessions_dir = self.data_dir / "sessions"
         self.sessions_dir.mkdir(parents=True, exist_ok=True)
         os.chmod(self.sessions_dir, 0o700)
+        self.checkpoints_dir = self.data_dir / "checkpoints"
+        self.checkpoints_dir.mkdir(parents=True, exist_ok=True)
+        os.chmod(self.checkpoints_dir, 0o700)
 
     def save_session(self, snapshot : SessionSnapshot) -> None:
         file_path = self.sessions_dir / f"{snapshot.session_id}.json"
@@ -50,6 +63,14 @@ class PresistenceManager:
             json.dump(snapshot.to_dict(), fp , indent=2)
 
         os.chmod(file_path, 0o600)
+
+    def load_session(self, session_id: str) -> SessionSnapshot | None:
+        file_path = self.sessions_dir / f"{session_id}.json"
+        if not file_path.exists():
+            return None
+        with open(file_path, "r", encoding="utf-8") as fp:
+            data = json.load(fp)
+        return SessionSnapshot.from_dict(data)
 
     def list_session(self) -> list[dict[str,Any]]:
         sessions = []
@@ -68,6 +89,22 @@ class PresistenceManager:
             )
         sessions.sort(key=lambda x: x["updated_at"], reverse=True)
         return sessions
+
+    def list_checkpoints(self) -> list[dict[str, Any]]:
+        checkpoints = []
+        for file_path in self.checkpoints_dir.glob("*.json"):
+            with open(file_path, "r", encoding="utf-8") as fp:
+                data = json.load(fp)
+            checkpoints.append(
+                {
+                    "checkpoint_id": file_path.stem,
+                    "session_id": data["session_id"],
+                    "updated_at": data["updated_at"],
+                    "turn_count": data["turn_count"],
+                }
+            )
+        checkpoints.sort(key=lambda x: x["updated_at"], reverse=True)
+        return checkpoints
 
     def save_checkpoint(self, snapshot : SessionSnapshot) -> str:
         timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")

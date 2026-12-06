@@ -49,7 +49,7 @@ class WriteFileTool(Tool):
             description=f"{action} file: {path}",
             diff=diff,
             affected_paths=[path],
-            is_dangeorus= not is_new_file
+            is_dangerous= not is_new_file
         )
 
     async def execute(self , invocation : ToolInvocation) -> ToolResult:

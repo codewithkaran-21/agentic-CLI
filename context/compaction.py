@@ -23,7 +23,7 @@ class ChatCompactor:
 
                 truncated = content[:2000] if len(content) > 2000 else content
 
-                if len(truncated) > 2000:
+                if len(content) > 2000:
                     truncated += '\n... [tool output truncated]'
 
                 output.append(f"[Tool Result ({tool_id})]:\n{truncated}")
@@ -51,15 +51,15 @@ class ChatCompactor:
 
                     output.append("Assistant called tools:\n" + "\n".join(tool_details))
 
-                else:
-                    truncated = content[:1500] if len(content) > 1500 else content
+            else:
+                truncated = content[:1500] if len(content) > 1500 else content
 
-                    if len(content) > 1500:
-                        truncated += "\n... [message truncated]"
+                if len(content) > 1500:
+                    truncated += "\n... [message truncated]"
 
-                    output.append(f"User:\n{truncated}")
+                output.append(f"User:\n{truncated}")
 
-            return "\n\n---\n\n".join(output)
+        return "\n\n---\n\n".join(output)
 
 
     async def compress(self,context_manager : ContextManager) -> tuple[str | None , TokenUsage | None]:
@@ -90,9 +90,10 @@ class ChatCompactor:
             ):
                 if event.type == StreamEventType.MESSAGE_COMPLETE:
                     usage = event.usage
-                    summary += event.text_delta.content 
+                    if event.text_delta:
+                        summary += event.text_delta.content 
 
-            if not summary or not usage:
+            if not summary:
                 return None, None
 
             return summary , usage

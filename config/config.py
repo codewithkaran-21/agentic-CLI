@@ -1,3 +1,4 @@
+from __future__ import annotations
 from enum import Enum
 import os
 from pathlib import Path
@@ -83,11 +84,11 @@ class Config(BaseModel):
     shell_environment : ShellEnvironmentPolicy = Field(default_factory=ShellEnvironmentPolicy)
     hooks_enabled : bool = False
 
-    hooks: list[HookConfig] = Field(default_factory=HookConfig) 
+    hooks: list[HookConfig] = Field(default_factory=list) 
     approval_policy : ApprovalPolicy = ApprovalPolicy.ON_REQUEST 
     max_turns : int = 100
     mcp_servers : dict[str,MCPServerConfig] = Field(default_factory=dict)
-    allowed_tools : list[str] | None = Field(...,description="If set, only these tools are availabile for the agent")
+    allowed_tools : list[str] | None = Field(None,description="If set, only these tools are availabile for the agent")
 
     max_tool_output_tokens : int = 50000
     devloper_instructions : str | None = None
@@ -115,9 +116,21 @@ class Config(BaseModel):
     def temperature(self) -> float:
         return self.model.temperature
 
-    @model_name.setter
-    def model_name(self,value:str) -> None:
+    @temperature.setter
+    def temperature(self, value: float) -> None:
         self.model.temperature = value
+
+    @property
+    def approval(self) -> ApprovalPolicy:
+        return self.approval_policy
+
+    @approval.setter
+    def approval(self, value: ApprovalPolicy) -> None:
+        self.approval_policy = value
+
+    @property
+    def context_window(self) -> int:
+        return self.model.context_window
 
     def validate(self) -> list[str]:
         error : list[str] = [] 
@@ -130,6 +143,6 @@ class Config(BaseModel):
         return error
 
     def to_dict(self) -> dict[str,Any]:
-        return self.model.model_dump(mode="json")
+        return self.model_dump(mode="json")
 
 

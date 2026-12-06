@@ -15,7 +15,7 @@ class ReadFileParams(BaseModel):
                          ge=1,
                          description = "Line number to start reading from (1-Based) .Defaults to 1")
 
-    limit : int = Field(None , 
+    limit : int | None = Field(None , 
                         ge=1,
                         description="Maximum number of lines to read. If not specified, reads entire file")
 
@@ -96,13 +96,15 @@ class ReadFileTool(Tool):
                 formatted_lines.append(f"{i:6}|{line}")
 
             output = "\n".join(formatted_lines)
-            token_count = count_tokens(output , "model_name")
+            model_name = self.config.model_name if self.config else "gpt-4"
+            token_count = count_tokens(output , model_name)
 
             truncated = False 
 
             if token_count > self.MAX_OUTPUT_TOKENS:
                 output = truncate_text(
                     output,
+                    model_name,
                     self.MAX_OUTPUT_TOKENS,
                     suffix=f"\n... [truncated {total_lines} total lines]",
                 )

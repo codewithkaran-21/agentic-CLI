@@ -6,7 +6,7 @@ class AgentError(Exception):
                  details:dict[str,Any] |None =None,
                  cause : Exception|None=None,
                  )-> None:
-        super.__init__(message)
+        super().__init__(message)
         self.message = message
         self.details = details or {}
         self.cause = cause
@@ -16,6 +16,7 @@ class AgentError(Exception):
         base = self.message
         if self.details:
             detail_str = ", ".join(f"{k}={v}" for k, v in self.details.items())
+            base = f"{base} ({detail_str})"
         if self.cause:
             base = f"{base} [caused by: {self.cause}]"
         return base
@@ -41,7 +42,7 @@ class ConfigError(AgentError):
         if config_file:
             details["config_file"] = config_file
 
-        super.__init__(message , details=details, **kwargs)
+        super().__init__(message , details=details, **kwargs)
         self.config_key = config_key
         self.config_file = config_file
 

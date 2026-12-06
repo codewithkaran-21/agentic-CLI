@@ -13,12 +13,12 @@ class ToolDiscoveryManager:
         self.config = config 
         self.registry = registry 
 
-    def _load_tool_modules(self , file_path : Path) -> None:
-        module_name = f'{file_path.stem}'
+    def _load_tool_modules(self , file_path : Path) -> Any:
+        module_name = f'discovered_tool_{file_path.stem}'
         spec = importlib.util.spec_from_file_location(module_name,file_path)
 
         if spec is None or spec.loader is None:
-            return ImportError(f"Could not load spec from {file_path}")
+            raise ImportError(f"Could not load spec from {file_path}")
 
         module = importlib.util.module_from_spec(spec)
         sys.modules[module_name] = module
@@ -35,8 +35,9 @@ class ToolDiscoveryManager:
             if (
                 inspect.isclass(obj)
                 and issubclass(obj,Tool)
-                and obj is not None
-                and obj.__module__ == module.name
+                and obj is not Tool
+                and not inspect.isabstract(obj)
+                and obj.__module__ == module.__name__
 
             ):
                 tools.append(obj)

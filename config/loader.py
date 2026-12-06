@@ -1,5 +1,6 @@
 from pathlib import Path
 from typing import Any
+from dotenv import load_dotenv
 from platformdirs import user_config_dir , user_data_dir
 import logging
 import tomli
@@ -46,7 +47,7 @@ def _get_project_config(cwd : Path) -> Path | None:
         
     return None
 
-def _get_agent_md_files(cwd : Path) -> Path | None:
+def _get_agent_md_files(cwd : Path) -> str | None:
     current = cwd.resolve()
 
     if current.is_dir():
@@ -69,7 +70,8 @@ def _merge_dicts(base : dict[str,Any] , override : dict[str,Any]) -> dict[str,An
     return result
 
 
-def load_config(cwd : Path | None) -> Config:
+def load_config(cwd : Path | None = None) -> Config:
+    load_dotenv()
     cwd = cwd or Path.cwd()
     config_dict: dict[str, Any] = {}
 
@@ -79,7 +81,7 @@ def load_config(cwd : Path | None) -> Config:
         try:
             config_dict = _parse_toml(system_path)
         except ConfigError:
-            logger.warning(f"Skipping invalid system config: {system_path}")
+            logger.warning(f"Skipping invalid project config: {project_path}")
 
     project_path = _get_project_config(cwd)
 
@@ -89,7 +91,7 @@ def load_config(cwd : Path | None) -> Config:
             config_dict = _merge_dicts(config_dict , project_config_dict)
 
         except ConfigError:
-            logger.warning(f"Skipping invalid system config: {system_path}")
+            logger.warning(f"Skipping invalid project config: {project_path}")
 
     if "cwd" not in config_dict:
         config_dict["cwd"] = cwd

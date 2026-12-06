@@ -6,6 +6,7 @@ from rich import box
 from rich.markdown import Markdown
 from rich.console import Console 
 from rich.theme import Theme
+from rich.prompt import Confirm
 from rich.rule import Rule
 from rich.text import Text
 from rich.console import Group
@@ -103,15 +104,12 @@ class TUI:
         table.add_column(style="code",overflow="fold")
 
         for key , value in self._ordered_args(tool_name,args):
-            if key in {'content','old_string','new_string'}:
+            if key in {'content','old_string','new_string'} and isinstance(value, str):
                 line_count = len(value.splitlines()) or 0 
                 byte_count = len(value.encode("utf-8", errors="replace"))
                 value = f"<{line_count} lines • {byte_count} bytes>"
 
-            if isinstance(value, bool):
-                value = str(value)
-
-            table.add_row(key, value)
+            table.add_row(key, str(value))
 
         return table
 
@@ -252,9 +250,9 @@ class TUI:
 
 
         if name == "read_file" and success and primary_path:
-
-            if primary_path:
-                start_line, code = self._extract_read_file_code(output)
+            extracted = self._extract_read_file_code(output)
+            if extracted:
+                start_line, code = extracted
 
                 shown_start = metadata.get("shown_start")
                 shown_end = metadata.get("shown_end")
@@ -279,7 +277,7 @@ class TUI:
             else:
                 output_display = truncate_text(
                     output,
-                    "",
+                    self.config.model_name,
                     self._max_block_tokens,
                 )
                 blocks.append(
@@ -312,7 +310,7 @@ class TUI:
         elif name == "shell" and success:
             command = args.get("command")
 
-            if isinstance(command,str) and isinstance(command.strip()):
+            if isinstance(command,str) and command.strip():
                 blocks.append(Text(f"$ {command.strip()}", style="muted"))
 
             output_display = truncate_text(
@@ -331,9 +329,8 @@ class TUI:
             )
 
         elif name == "list_dir" and success:
-            enteries = metadata.get("enteries")
-
-            path = metadata.get("path")
+            meta = metadata or {}
+            path = meta.get("path")
             summary = []
 
             if isinstance(path , str):
@@ -358,8 +355,9 @@ class TUI:
             )
 
         elif name == "grep" and success:
-            matches = metadata.get("matches")
-            files_searched = metadata.get("files_searched")
+            meta = metadata or {}
+            matches = meta.get("matches")
+            files_searched = meta.get("files_searched")
 
             summary= []
 
@@ -388,7 +386,7 @@ class TUI:
             )
 
         elif name == "glob" and success:
-            matches = metadata.get("macthes")
+            matches = (metadata or {}).get("matches")
             summary = []
 
             if isinstance(matches , int):
@@ -406,7 +404,7 @@ class TUI:
             )
 
         elif name == "web_search" and success:
-            results = metadata.get("resutls")
+            results = (metadata or {}).get("results")
             query = args.get("query")
             summary = []
 
@@ -434,13 +432,14 @@ class TUI:
                 )
             )
         elif name == "web_fetch" and success:
-            status_code = metadata.get("status_code")
-            content_length = metadata.get("content_length")
+            meta = metadata or {}
+            status_code = meta.get("status_code")
+            content_length = meta.get("content_length")
             url = args.get('url')
             summary = []
 
             if isinstance(status_code,int):
-                summary.append(status_code)
+                summary.append(f"HTTP {status_code}")
 
             if isinstance(content_length , int):
                 summary.append(f"content_length: {content_length}")
@@ -485,7 +484,7 @@ class TUI:
         elif name == "memory" and success:
             action = args.get("action")
             key = args.get("key")
-            found = metadata.get("found")
+            found = (metadata or {}).get("found")
 
             summary = []
 
@@ -525,13 +524,24 @@ class TUI:
                 if output_display.strip():
                     blocks.append(Syntax(
                         output_display,
-                        "error",
+                        "text",
                         theme="monokai",
                         word_wrap = True
                     ))
 
                 else:
                     blocks.append(Text("(no output)",style="muted"))
+            else:
+                output_display = truncate_text(output , self.config.model_name,self._max_block_tokens)
+                if output_display.strip():
+                    blocks.append(Syntax(
+                        output_display,
+                        "text",
+                        theme="monokai",
+                        word_wrap=True
+                    ))
+                else:
+                    blocks.append(Text("(no output)", style="muted"))
         
         if truncated:
             blocks.append(Text("Note: tool output was truncated", style="warning"))
@@ -560,7 +570,7 @@ class TUI:
         ]
 
         if confirmation.command:
-            output.append(Text(f"$ {confirmation.command}", styel="warning"))
+            output.append(Text(f"$ {confirmation.command}", style="warning"))
 
         if confirmation.diff:
             diff_text = confirmation.diff.to_diff()
@@ -584,6 +594,7 @@ class TUI:
                 padding = (1,2)
             )
         )
+        return Confirm.ask("Approve?", console=self.console, default=False)
 
     def show_help(self) -> None:
         help_text = """## Commands

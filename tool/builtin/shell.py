@@ -45,8 +45,9 @@ class ShellTool(Tool):
     async def get_confirmation(self , invocation : ToolInvocation) -> ToolConfirmation | None:
         params = ShellParams(**invocation.params)
 
+        cmd_lower = params.command.lower()
         for blocked in BLOCKED_COMMANDS:
-            if blocked in BLOCKED_COMMANDS:
+            if blocked in cmd_lower:
                 return ToolConfirmation(
                     tool_name=self.name,
                     params=invocation.params,
@@ -88,7 +89,7 @@ class ShellTool(Tool):
 
         env = self._build_environment()
 
-        if sys.paltform == "win32":
+        if sys.platform == "win32":
             shell_cmd = ["cmd.exe", "/c", params.command]
 
         else:
@@ -139,7 +140,7 @@ class ShellTool(Tool):
             success=exit_code == 0,
             output=output,
             error=stderr if exit_code != 0 else None,
-            exit_code=exit_code,
+            metadata={"exit_code": exit_code},
         )
 
     def _build_environment(self) -> dict[str, str]:

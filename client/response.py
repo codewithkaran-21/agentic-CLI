@@ -82,6 +82,9 @@ def parse_tool_call_arguments(arguments_str : str) -> dict[str,Any]:
         return {}
 
     try:
-        return json.loads(arguments_str)
+        parsed = json.loads(arguments_str)
+        if isinstance(parsed, dict):
+            return parsed
+        return {"raw_arguments": arguments_str}
     except json.JSONDecodeError:
         return {"raw_arguments":arguments_str}

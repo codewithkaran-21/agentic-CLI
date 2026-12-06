@@ -1,4 +1,4 @@
-hooks_emabled = true 
+hooks_enabled = true 
 
 [model]
 temperature = 0 

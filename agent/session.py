@@ -25,7 +25,7 @@ class Session:
         self.mcp_manager = MCPManager(self.config)
         self.chat_compactor = ChatCompactor(self.client)
         self.approval_manager = ApprovalManager(self.config.approval , self.config.cwd)
-        self.session_loop_detector = LoopDetector()
+        self.loop_detector = LoopDetector()
         self.hook_system = HookSystem(config)
         self.session_id = str(uuid.uuid4())
         self.created_at = datetime.now()
@@ -33,14 +33,22 @@ class Session:
 
         self.discovery_manger.discover_all()
 
-        self.turn_count = 0
+        self._turn_count = 0
 
         # 20 turn first session 
         # another session have 10 sessions 
         # come back to first session -> 20 
     @property
+    def session_loop_detector(self) -> LoopDetector:
+        return self.loop_detector
+
+    @property
     def turn_count(self) -> int:
-        return self.turn_count
+        return self._turn_count
+
+    @turn_count.setter
+    def turn_count(self, value: int) -> None:
+        self._turn_count = value
 
     async def initialize(self) -> None:
         await self.mcp_manager.initialize()
@@ -75,18 +83,18 @@ class Session:
             return None
 
     def increament_turn(self) -> int:
-        self.turn_count += 1
+        self._turn_count += 1
         self.updated_at = datetime.now() 
 
-        return self.turn_count
+        return self._turn_count
 
     def get_stats(self) -> dict[str, Any]:
         return {
             "session_id" : self.session_id,
             "created_at" : self.created_at.isoformat(),
-            "turn_count" : self.turn_count,
-            "message_count" : self.context_manager.message_count,
-            "tokem_usage" : self.context_manager.total_usage,
+            "turn_count" : self._turn_count,
+            "message_count" : self.context_manager.message_count if self.context_manager else 0,
+            "token_usage" : self.context_manager.total_usage if self.context_manager else None,
             "tools_count" : len(self.tool_registry.get_tools()),
             "mcp_servers" : len(self.tool_registry.connected_mcp_servers)
         }

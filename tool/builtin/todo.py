@@ -1,6 +1,5 @@
 import uuid
 
-from ddgs import DDGS
 from pydantic import BaseModel , Field
 from config.config import Config
 from tool.base import Tool, ToolInvocation, ToolKind, ToolResult
@@ -20,7 +19,7 @@ class TodoTool(Tool):
     schema = TodoParams
 
     def __init__(self , config : Config) -> None:
-        super.__init__(config)
+        super().__init__(config)
         self._todos : dict[str,str] = {}
 
     async def execute(self , invocation : ToolInvocation) -> ToolResult:
@@ -44,7 +43,7 @@ class TodoTool(Tool):
 
         elif params.action.lower() == "list":
             if not self._todos:
-                return ToolResult.error_result(f"No Todos")
+                return ToolResult.success_result("No todos")
 
             lines = ["Todos:"]
 
@@ -59,27 +58,3 @@ class TodoTool(Tool):
             return ToolResult.success_result(f"Cleared {count} todos")
         else:
             return ToolResult.error_result(f"Unknown action: {params.action}")
-
-
-        if not results:
-            return ToolResult.error_result(f"No results for: {params.query}",
-                                           metadata = {
-                                               "results":0,
-                                           })
-
-        output_lines = [f"Search results for: {params.query}"]
-
-        for i , result in enumerate(results,start=1):
-            output_lines.append(f"{i}. Title: {result["title"]}")
-            output_lines.append(f"   URL: {result['href']}")
-            if result.get('body'):
-                output_lines.append(f"   Snippet: {result['body']}")
-
-            output_lines.append("")
-
-        return ToolResult.success_result(
-            "\n".join(output_lines),
-            metadata = { 
-                'results' : len(results)
-            }
-        )

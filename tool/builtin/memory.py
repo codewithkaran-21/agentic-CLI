@@ -2,7 +2,7 @@ import json
 
 from pydantic import BaseModel, Field
 from config.loader import get_data_dir
-from tool.base import Tool, ToolInvocation, ToolResult
+from tool.base import Tool, ToolInvocation, ToolKind, ToolResult
 
 class MemoryToolSchema(BaseModel):
     action : str = Field(..., description="Action: 'set', 'get', 'delete', 'list', 'clear'")
@@ -12,6 +12,7 @@ class MemoryToolSchema(BaseModel):
 class MemoryTool(Tool):
     name : str = "memory"
     description : str = "Store and retrieve persistent memory. Use this to remember user prefrences, important context or notes." 
+    kind = ToolKind.MEMORY
     schema = MemoryToolSchema
 
 
@@ -21,43 +22,47 @@ class MemoryTool(Tool):
         path = data_dir / "user_memory.json"
 
         if not path.exists():
-            return {"enteries":{}}
+            return {"entries":{}}
 
         try:
             content = path.read_text(encoding="utf-8")
-            return json.loads(content)
+            data = json.loads(content)
+            if "entries" not in data:
+                data["entries"] = data.pop("enteries", {})
+            return data
         
         except Exception:
-            return {"enteries":{}}
+            return {"entries":{}}
 
     def _save_memory(self , memory : dict) -> None:
         data_dir = get_data_dir()
         data_dir.mkdir(parents=True, exist_ok=True)
-        path = data_dir / "user_memory.js" 
+        path = data_dir / "user_memory.json" 
 
-        path.write_text(json.dumps(memory , indent=2 , ensure_ascii=False))
+        path.write_text(json.dumps(memory , indent=2 , ensure_ascii=False), encoding="utf-8")
 
     async def execute(self , invocation :ToolInvocation) -> ToolResult:
 
         params = MemoryToolSchema(**invocation.params)
+        action = params.action.lower()
 
-        if params.action.lowwer() == "set":
+        if action == "set":
             if not params.key or not params.value:
                 return ToolResult.error_result("`key` and `value` are required for 'set' action")
 
             memory = self._load_memory()
-            memory["enteries"][params.key] = params.value
+            memory.setdefault("entries", {})[params.key] = params.value
 
-            self._save_memory()
+            self._save_memory(memory)
 
             return ToolResult.success_result(f"Set memory: {params.key}")
 
-        elif params.action.lower() == "get":
+        elif action == "get":
             if not params.key:
                 return ToolResult.error_result("`key` required for 'get' action")
 
             memory = self._load_memory()
-            if not params.key in memory.get("enteries",{}):
+            if params.key not in memory.get("entries",{}):
                 return ToolResult.success_result(
                     f"Memory not found: {params.key}",
                     metadata={
@@ -71,35 +76,35 @@ class MemoryTool(Tool):
                 },
             )
 
-        elif params.action.lower() == "delete":
+        elif action == "delete":
             if not params.key:
                 return ToolResult.error_result(
-                    "`key` required for 'get' action"
+                    "`key` required for 'delete' action"
                 )
 
             memory = self._load_memory()
-            if params.key not in memory.get("enteries",{}):
+            if params.key not in memory.get("entries",{}):
                 return ToolResult.success_result(f"Memory not found: {params.key}")
 
-            del memory["enteries"][params.key]
+            del memory["entries"][params.key]
 
-            self._save_memory()
+            self._save_memory(memory)
 
             return ToolResult.success_result(f"Deleted memory: {params.key}")
 
-        elif params.action == "list":
+        elif action == "list":
             memory = self._load_memory()
-            enteries = memory.get("enetries",{})
-            if not enteries:
+            entries = memory.get("entries",{})
+            if not entries:
                 return ToolResult.success_result(
-                    f"No memories stored",
+                    "No memories stored",
                     metadata={
                         "found": False,
                     },
                 )
 
-            lines = [f"Stored memories:"]
-            for key , value in sorted(enteries.item()):
+            lines = ["Stored memories:"]
+            for key , value in sorted(entries.items()):
                 lines.append(f"  {key}: {value}")
 
             return ToolResult.success_result(
@@ -108,11 +113,11 @@ class MemoryTool(Tool):
                     "found": True,
                 },
             )
-        elif params.action == "clear":
+        elif action == "clear":
             memory = self._load_memory()
-            count = len(memory.get("enteries",{}))
+            count = len(memory.get("entries",{}))
 
-            memory["enteries"] = {}
+            memory["entries"] = {}
 
             self._save_memory(memory)
 

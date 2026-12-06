@@ -39,7 +39,7 @@ class MCPManager:
     def register_tools(self , registry : ToolRegistry) -> int:
         count = 0 
 
-        for client in self._client.values():
+        for client in self._clients.values():
             if client.status != MCPSeverStatus.CONNECTED:
                 continue
 
@@ -50,7 +50,9 @@ class MCPManager:
                     config = self.config,
                     name = f"{client.name}__{tool_info.name}" 
                 )
-                registry.register_mcp_tool()
+                registry.register_mcp_tool(mcp_tool)
+                count += 1
+        return count
 
     async def shutdown(self) -> None:
         disconnection_task = [client.disconnect() for client in self._clients.values()]

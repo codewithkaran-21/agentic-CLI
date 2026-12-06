@@ -11,7 +11,7 @@ import os
 class MCPSeverStatus(str, Enum):
     DISCONENCTED = "disconnected"
     CONNECTING = "connecting"
-    CONNECTED = "connecetd"
+    CONNECTED = "connected"
     ERRO = "error"
 
 
@@ -28,7 +28,7 @@ class MCPClient:
         self.config = config
         self.cwd = cwd 
         self.status = MCPSeverStatus.DISCONENCTED
-        self._client = Client | None = None 
+        self._client : Client | None = None 
         self._tools : dict[str,MCPToolInfo] = dict()
 
     @property
@@ -65,22 +65,23 @@ class MCPClient:
             tool_result = await self._client.list_tools()
 
             for tool in tool_result:
+                schema = getattr(tool, "input_schema", None)
+                if schema is None:
+                    schema = getattr(tool, "inputSchema", None)
                 self._tools[tool.name] = MCPToolInfo(
                     name = tool.name,
                     description=tool.description or "",
-                    input_schema=(
-                        tool.schema if hasattr(tool,"inputSchema") else {},
-                    ),
+                    input_schema=schema if isinstance(schema, dict) else {},
                     server_name=self.name
                 )
 
             self.status = MCPSeverStatus.CONNECTED
 
-        except Exception:
+        except BaseException:
             self.status = MCPSeverStatus.ERRO
             raise
 
-    async def disconenct(self) -> None:
+    async def disconnect(self) -> None:
         if self._client:
             await self._client.__aexit__(None,None,None)
             self._client = None
@@ -88,8 +89,11 @@ class MCPClient:
         self._tools.clear()
         self.status = MCPSeverStatus.DISCONENCTED
 
-    async def call_tool(self , tool_name : str , arguments : dict[str,Any]):
-        if not self._client or self._client.status != MCPSeverStatus.CONNECTED:
+    async def disconenct(self) -> None:
+        await self.disconnect()
+
+    async def call_tool(self , tool_name : str , arguments : dict[str,Any]) -> dict[str, Any]:
+        if not self._client or self.status != MCPSeverStatus.CONNECTED:
             raise RuntimeError(f"Not connected to server {self.name}")
 
         result = await self._client.call_tool(tool_name,arguments)
@@ -101,4 +105,8 @@ class MCPClient:
             else:
                 output.append(str(item))
 
-        return output
+        is_error = bool(getattr(result, "is_error", getattr(result, "isError", False)))
+        return {
+            "output": "\n".join(output),
+            "is_error": is_error,
+        }

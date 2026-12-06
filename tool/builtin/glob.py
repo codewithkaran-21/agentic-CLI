@@ -28,7 +28,7 @@ class GlobTool(Tool):
 
         search_path = resolve_path(invocation.cwd , params.path)
 
-        if not search_path.exists() and not search_path.is_dir():
+        if not search_path.exists() or not search_path.is_dir():
             return ToolResult.error_result(f"Directory does not exist: {search_path}")
 
         try:
@@ -44,14 +44,14 @@ class GlobTool(Tool):
 
         for file_path in matches[:1000]:
             try:
-                rel_path = file_path.resolve_to(invocation.cwd)
+                rel_path = file_path.relative_to(invocation.cwd)
 
             except Exception:
                 rel_path = file_path
 
             output_lines.append(str(rel_path))
 
-        if len(matches) > 500:  
+        if len(matches) > 1000:  
             output_lines.append(f"...(limited to 1000 results)")
 
         return ToolResult.success_result(
@@ -78,7 +78,7 @@ class GlobTool(Tool):
 
                 file_path = Path(root) / filename
                 
-                if not is_binary_file(filename):
+                if not is_binary_file(file_path):
                     files.append(file_path)
 
                     if len(files) >= 500:

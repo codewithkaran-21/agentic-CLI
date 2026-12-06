@@ -57,35 +57,28 @@ class GrepTool(Tool):
         for file_path in files:
             try:
                 content = file_path.read_text(encoding="utf-8")
-            
             except Exception:
                 continue
 
-        lines = content.splitlines()
+            lines = content.splitlines()
+            file_matches = False
 
-        file_matches = False
+            for i , line in enumerate(lines , start=1):
+                if pattern.search(line):
+                    matches += 1
 
-        # === path.py ===
-            # 1: async def execute()
-            # 30: async def execute()
+                    if not file_matches:
+                        try:
+                            rel_path = file_path.relative_to(invocation.cwd)
+                        except ValueError:
+                            rel_path = file_path
+                        output_lines.append(f"=== {rel_path} ===")
+                        file_matches = True
 
-            # === path2.py ===
-            # 1: async def execute()
-            # 30: async def execute()
+                    output_lines.append(f"{i}:{line}")
 
-
-        for i , line in enumerate(lines , start=1):
-            if pattern.search(line):
-                matches +=1
-
-                if not file_matches:
-                    rel_path = file_path.relative_to(invocation.cwd)
-                    output_lines.append(f"=== {rel_path} ===")
-
-                output_lines.append(f"{i}:{line}")
-
-        if file_matches:
-            output_lines.append("")
+            if file_matches:
+                output_lines.append("")
 
         if not output_lines:
             return ToolResult.success_result(

@@ -1,4 +1,5 @@
 from __future__ import annotations
+import json
 from pathlib import Path
 from typing import AsyncGenerator, Awaitable, Callable
 from agent.events import AgentEvent , AgentEventType
@@ -16,8 +17,10 @@ class Agent:
         self.session.approval_manager.confirmation_callback = confirmation_callback
 
     async def run(self , message : str) :
+        if self.session.context_manager is None:
+            await self.session.initialize()
 
-        await self.session.hook_system.trigger_after_agent(message)
+        await self.session.hook_system.trigger_before_agent(message)
         yield AgentEvent.agent_start(message)
         # add user messaged to context
         self.session.context_manager.add_user_message(message)
@@ -43,14 +46,15 @@ class Agent:
             response_text = ""
 
             if self.session.context_manager.needs_compression():
-                summary , usage =  await self.session.chat_compactor.compress.compress(
+                summary , comp_usage =  await self.session.chat_compactor.compress(
                     self.session.context_manager
                 )
 
                 if summary:
                     self.session.context_manager.replace_with_summary(summary)
-                    self.session.context_manager.add_usage(usage)
-                    self.session.context_manager._latest_usage(usage)
+                    if comp_usage:
+                        self.session.context_manager.add_usage(comp_usage)
+                        self.session.context_manager.set_latest_usage(comp_usage)
                     
             tool_schemas = self.session.tool_registry.get_schema()
             tool_calls : list[ToolCall] = []
@@ -66,6 +70,10 @@ class Agent:
                     if event.tool_call:
                         tool_calls.append(event.tool_call)
 
+                elif event.type == StreamEventType.MESSAGE_COMPLETE:
+                    if event.usage:
+                        usage = event.usage
+
                 elif event.type == StreamEventType.ERROR:
                     yield AgentEvent.agent_error(event.error or "Unknown error occurred.")
             self.session.context_manager .add_assistant_message(
@@ -76,7 +84,7 @@ class Agent:
                         "type":"function",
                         "function":{
                             "name":tc.name,
-                            "arguments":str(tc.arguments)
+                            "arguments":json.dumps(tc.arguments)
                         }
                     }
                     for tc in tool_calls
@@ -156,6 +164,7 @@ class Agent:
 
         yield AgentEvent.agent_error(f"Maximum turns ({max_turns}) reached")
     async def __aenter__(self) -> Agent:
+        await self.session.initialize()
         return self 
 
     async def __aexit__(self , exc_type ,exc_value , exc_tb) -> None :

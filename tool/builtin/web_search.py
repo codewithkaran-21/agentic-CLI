@@ -1,3 +1,4 @@
+import asyncio
 from ddgs import DDGS
 from pydantic import BaseModel , Field
 from tool.base import Tool, ToolInvocation, ToolKind, ToolResult
@@ -16,7 +17,7 @@ class WebSearchParams(BaseModel):
 class WebSearchTool(Tool):
 
     name = "web_search"
-    description = ""
+    description = "Search the web using DuckDuckGo and return relevant results."
     kind = ToolKind.NETWORK
     schema = WebSearchParams
 
@@ -24,13 +25,14 @@ class WebSearchTool(Tool):
     async def execute(self , invocation : ToolInvocation) -> ToolResult:
         params = WebSearchParams(**invocation.params)
         try:
-            results = DDGS().text(
+            results = await asyncio.to_thread(
+                DDGS().text,
                 params.query,
-                region = "us-en",
+                region="us-en",
                 safesearch="off",
                 timelimit="y",
-                page=1,
-                backend = "auto",
+                max_results=params.max_results,
+                backend="auto",
             )
         except Exception as e:
             return ToolResult.error_result(f"Search failed: {e}")

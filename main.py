@@ -30,7 +30,7 @@ class CLI:
         self.tui.print_welcome(
             "Karan AI Agent",
             lines=[
-                f"model: nvidia/nemotron-3.5-super-vl:free",
+                f"model: {self.config.model_name}",
                 f"cwd: {self.config.cwd}",
                 "commands /help /config /approval /model /exit",
             ]
@@ -44,11 +44,11 @@ class CLI:
                         continue
 
                     if user_input.startswith("/"):
-                        should_continue = self._handle_command(user_input)
+                        should_continue = await self._handle_command(user_input)
                         if not should_continue:
                             break 
                         continue
-                    return await self._process_message(user_input)
+                    await self._process_message(user_input)
                 except KeyboardInterrupt:
                     console.print("\n[dim]Use /exit to quit[/dim]")
 
@@ -85,6 +85,9 @@ class CLI:
                     assistant_streaming = False
 
             elif event.type == AgentEventType.AGENT_ERROR:
+                if assistant_streaming:
+                    self.tui.end_assistant()
+                    assistant_streaming = False
                 error = event.data.get("error","Unknown error")
                 console.print(f"\n[error]Error: {error}[/error]")
 
@@ -115,13 +118,14 @@ class CLI:
                     
                 )
                 
+        if assistant_streaming:
+            self.tui.end_assistant()
         return final_response
 
     async def _handle_command(self , command : str) -> bool:
-        cmd = command.strip().lower()
-        parts = cmd.split(maxsplit=1)
-        cmd_name = parts[0]
-        cmd_args = parts[1] if len(parts) > 1 else "" 
+        parts = command.strip().split(maxsplit=1)
+        cmd_name = parts[0].lower()
+        cmd_args = parts[1].strip() if len(parts) > 1 else "" 
 
         if cmd_name == "/exit" or cmd_name == "/quit":
             return False
@@ -131,7 +135,7 @@ class CLI:
 
         elif cmd_name == "/clear":
             self.agent.session.context_manager.clear()
-            self.agent.session.session_loop_detector.clear()
+            self.agent.session.loop_detector.clear()
             console.print("[success]Conversation cleared [/success]")
 
         elif cmd_name == "/config":
@@ -146,23 +150,27 @@ class CLI:
         elif cmd_name == "/model":
             if cmd_args:
                 self.config.model_name = cmd_args
+                if self.agent and self.agent.session.context_manager:
+                    self.agent.session.context_manager._model_name = cmd_args
                 console.print(f"[success]Model changed to: {cmd_args} [/success]")
             else:
                 console.print(f"Current model: {self.config.model_name}")
         elif cmd_name == "/approval":
             if cmd_args:
                 try:
-                    approval = ApprovalPolicy(cmd_args)
+                    approval = ApprovalPolicy(cmd_args.lower())
                     self.config.approval = approval 
+                    if self.agent:
+                        self.agent.session.approval_manager.approval_policy = approval
                     console.print(
-                        f"[success]Approval policy changed to: {cmd_args} [/success]"
+                        f"[success]Approval policy changed to: {approval.value} [/success]"
                         )
-                except:
+                except ValueError:
                     console.print(
                     f"[error]Incorrect approval policy: {cmd_args} [/error]"
                     )
                     console.print(
-                    f"Valid options: {', '.join(p for p in ApprovalPolicy)}"
+                    f"Valid options: {', '.join(p.value for p in ApprovalPolicy)}"
                     )
             else:
                 console.print(f"Current approval policy: {self.config.approval.value}")
@@ -174,8 +182,8 @@ class CLI:
                 console.print(f"   {key}: {value}")
 
         elif cmd_name == "/tools":
-            tools = self.agent.session.tool_registry()
-            console.print(f"\n[bold]Availabile Tools ({len(tools)}) [/bold]")
+            tools = self.agent.session.tool_registry.get_tools()
+            console.print(f"\n[bold]Available Tools ({len(tools)}) [/bold]")
             for tool in tools:
                 console.print(f"  🟡  {tool.name}")
         elif cmd_name == "/mcp":
@@ -192,7 +200,8 @@ class CLI:
                 created_at=self.agent.session.created_at,
                 updated_at=self.agent.session.updated_at,
                 turn_count=self.agent.session.turn_count,
-                messages=self.agent.session.context_manager.get_messages()
+                messages=self.agent.session.context_manager.get_messages(),
+                total_usage=self.agent.session.context_manager.total_usage,
             )
 
             presistence_manager.save_session(sesssion_snapshot)
@@ -260,23 +269,19 @@ class CLI:
                 total_usage=self.agent.session.context_manager.total_usage,
             )
 
-        elif cmd_name == "/checkpoint":
-            persistence_manager = PresistenceManager()
-            session_snapshot = SessionSnapshot(
-                session_id=self.agent.session.session_id,
-                created_at=self.agent.session.created_at,
-                updated_at=self.agent.session.updated_at,
-                turn_count=self.agent.session.turn_count,
-                messages=self.agent.session.context_manager.get_messages(),
-                total_usage=self.agent.session.context_manager.total_usage,
-            )
-
             checkpoint_id = persistence_manager.save_checkpoint(session_snapshot)
             console.print(f"[success]Checkpoint created: {checkpoint_id}[/success]")
 
+        elif cmd_name == "/checkpoints":
+            persistence_manager = PresistenceManager()
+            checkpoints = persistence_manager.list_checkpoints()
+            console.print("\n[bold]Saved Checkpoints[/bold]")
+            for cp in checkpoints:
+                console.print(f"  • {cp['checkpoint_id']} (turns: {cp['turn_count']}, updated: {cp['updated_at']})")
+
         elif cmd_name == "/restore":
             if not cmd_args:
-                console.print(f"[error]Usage: /restire <checkpoint_id> [/error]")
+                console.print(f"[error]Usage: /restore <checkpoint_id> [/error]")
             else:
                 persistence_manager = PresistenceManager()
                 snapshot = persistence_manager.load_checkpoint(cmd_args)
@@ -313,7 +318,7 @@ class CLI:
 
                     self.agent.session = session
                     console.print(
-                        f"[success]Resumed session: {session.session_id}, checkpoint: {checkpoint_id}[/success]"
+                        f"[success]Resumed session: {session.session_id}, checkpoint: {cmd_args}[/success]"
                     )
                     
 
@@ -337,6 +342,7 @@ def main(prompt : str | None,
         config = load_config(cwd=cwd)
     except Exception as e:
         console.print(f"[error]Configuration Error: {e}[/error]")
+        sys.exit(1)
 
     errors = config.validate()
 
@@ -353,8 +359,11 @@ def main(prompt : str | None,
         result = asyncio.run(cli.run_single(prompt))
         if result is None:
             sys.exit(1)
-        else:
-            asyncio.run(cli.run_interactive())
-main()
+    else:
+        asyncio.run(cli.run_interactive())
+
+
+if __name__ == "__main__":
+    main()
 
                 

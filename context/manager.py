@@ -52,6 +52,10 @@ class ContextManager:
     def total_usage(self) -> TokenUsage:
         return self._total_usage
 
+    @total_usage.setter
+    def total_usage(self, usage: TokenUsage) -> None:
+        self._total_usage = usage
+
     def add_user_message(self , content : str) -> None:
         item = MessageItem(
             role="user",
@@ -99,6 +103,7 @@ class ContextManager:
     def needs_compression(self) -> bool:
         context_limit = self.config.context_window
         current_tokens = self._latest_usage.total_tokens
+        return current_tokens >= int(context_limit * 0.8)
 
     def set_latest_usage(self,usage : TokenUsage):
         self._latest_usage = usage
@@ -179,7 +184,7 @@ class ContextManager:
 
             total_tokens += tokens
 
-            if total_tokens > self.PRUNE_PROTECT_TOKENS:
+            if total_tokens > self.PRUNE_PROTECT_TOKENS and msg.role == "tool" and msg.tool_call_id:
                 pruned_tokens += tokens
                 to_prune.append(msg)
 
@@ -191,7 +196,7 @@ class ContextManager:
         for msg in to_prune:
             msg.content = "[Old tool result content cleared]"
             msg.token_count = count_tokens(msg.content , self._model_name)
-            msg.purned_at = datetime.now()
+            msg.pruned_at = datetime.now()
 
             pruned_count += 1
 

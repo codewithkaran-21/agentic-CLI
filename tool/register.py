@@ -19,7 +19,7 @@ class ToolRegistry:
 
     @property
     def connected_mcp_servers(self) -> list[Tool]:
-        return self._mcp_tools.values()
+        return list(self._mcp_tools.values())
 
     def register(self , tool : Tool) -> None:
         if tool.name in self._tools:
@@ -28,6 +28,10 @@ class ToolRegistry:
         self._tools[tool.name] = tool
 
         logger.debug(f"Registered Tool {tool.name}")
+
+    def register_mcp_tool(self , tool : Tool) -> None:
+        self._mcp_tools[tool.name] = tool
+        logger.debug(f"Registered MCP Tool: {tool.name}")
 
     def register_mcp_tools(self , name : str , tool : Tool) -> None:
         self._mcp_tools[tool.name] = tool
@@ -45,7 +49,7 @@ class ToolRegistry:
             return self._tools[name]
 
         elif name in self._mcp_tools:
-            return self._tools[name]
+            return self._mcp_tools[name]
 
         return None
 
@@ -83,7 +87,7 @@ class ToolRegistry:
         validation_errors = tool.validate_params(params)
         if validation_errors:
             result = ToolResult.error_result(
-                f"Invalid Paramaters: (';'.join{validation_errors})",
+                f"Invalid Parameters: {'; '.join(validation_errors)}",
                 metadata = {
                     "tool_name":name,
                     "validation_errors" : validation_errors
@@ -117,7 +121,7 @@ class ToolRegistry:
                     return result
 
                 elif decision == ApprovalDecision.NEEDS_CONFIRMATION:
-                    approved = approval_manager.request_confirmation(confirmation)
+                    approved = await approval_manager.request_confirmation(confirmation)
 
                     if not approved:
                         result = ToolResult.error_result("User rejetced the operation")
