@@ -5,7 +5,7 @@ A terminal-first, autonomous AI coding agent built in Python for exploring, edit
 <p align="center">
   <img src="https://img.shields.io/badge/Python-3.12%2B-3776AB?logo=python&logoColor=white" alt="Python 3.12+" />
   <img src="https://img.shields.io/badge/LLM-OpenAI%20%2F%20OpenRouter-4B5DFF" alt="OpenAI Compatible" />
-  <img src="https://img.shields.io/badge/Tests-42%20Passed-2EA44F" alt="42 Tests Passed" />
+  <img src="https://img.shields.io/badge/Tests-44%20Passed-2EA44F" alt="44 Tests Passed" />
   <img src="https://img.shields.io/badge/Live%20Eval-8%2F10%20(8%2F8%20Executed)-0E8A16" alt="Live Eval" />
   <img src="https://img.shields.io/badge/License-MIT-blue" alt="License" />
 </p>
@@ -40,11 +40,11 @@ A terminal-first, autonomous AI coding agent built in Python for exploring, edit
 
 **agentic-CLI** is designed as a modular coding-agent runtime rather than a simple chat wrapper. Every user request runs through an event-driven, streaming tool-use loop grounded in repository structure, workspace boundaries, and deterministic verification:
 
-- **Repository-aware context:** Generates an AST-parsed Python repository map ranked by cross-module import references and injects it alongside project rules (`AGENT.MD`) and user memory.
-- **Closed-loop self-healing:** Runs automatic Python syntax diagnostics (`compile()`) after every `write_file` and `edit` call, and detects repetitive tool-call loops before the model gets stuck.
+- **Repository-aware context:** Generates a multi-language AST & Tree-sitter repository map (Python, JS/TS/TSX, Go, Rust) ranked by cross-module import references and injects it alongside project rules (`AGENT.MD`) and user memory.
+- **Closed-loop self-healing:** Runs automatic post-edit syntax diagnostics (`compile()` for Python; Tree-sitter AST error checks + `node --check` / `gofmt -e` for JS/TS/Go/Rust) after every `write_file` and `edit` call, and detects repetitive tool-call loops before the model gets stuck.
 - **Reversible execution:** Automatically snapshots workspace files in an isolated shadow bare-Git repository before mutating turns so `/undo`, `/redo`, `/checkpoint`, and `/restore` roll back both disk state and conversation memory atomically.
 - **Defense-in-depth security:** Combines 6 approval policies, interactive human-in-the-loop rejection feedback, strict workspace path jailing, protected-file rules (`.env`, keys, credentials), optional Docker container isolation (`--network none`, CPU/RAM/PID limits, protected-file masking), and central secret scrubbing across all tool outputs.
-- **Reproducible evaluation:** Ships with a **42-test `pytest` suite** and an isolated **10-task coding benchmark** (`evals/`) measuring Pass@1, turns, token usage, KV-cache hit rate, latency, and tool error rate.
+- **Reproducible evaluation:** Ships with a **44-test `pytest` suite** and an isolated **10-task coding benchmark** (`evals/`) measuring Pass@1, turns, token usage, KV-cache hit rate, latency, and tool error rate.
 
 ---
 
@@ -149,9 +149,9 @@ sequenceDiagram
 
 - **System Prompt Builder ([`prompts/system.py`](prompts/system.py)):**
   - Assembles modular prompt sections: Identity, `AGENTS.md` specification, live Environment (date, OS, working directory, platform shell), AST Repository Map, Security Guidelines, Operational/Coding Guidelines, Project Instructions (`AGENT.MD`), User Instructions, Remembered Context (`user_memory.json`), and dynamic Tool/Subagent Guidelines.
-- **AST Repository Map ([`context/repo_map.py`](context/repo_map.py)):**
-  - `RepoMapGenerator` walks `.py` files (skipping `.git`, `.venv`, `node_modules`, `__pycache__`, caches, `build`, `dist`, and protected paths; capped at `5,000` files / `1 MB` per file / `50 MB` total).
-  - Uses Python's `ast` module to extract imports, top-level functions/async functions (with arguments), and classes (with base classes and methods).
+- **AST / Tree-sitter Repository Map ([`context/repo_map.py`](context/repo_map.py)):**
+  - `RepoMapGenerator` walks source files across **Python** (`.py`), **JavaScript** (`.js`, `.jsx`, `.mjs`, `.cjs`), **TypeScript** (`.ts`, `.mts`, `.cts`, `.tsx`), **Go** (`.go`), and **Rust** (`.rs`), skipping `.git`, `.venv`, `node_modules`, `__pycache__`, caches, `build`, `dist`, `target`, and protected paths (capped at `5,000` files / `1 MB` per file / `50 MB` total).
+  - Uses Python's stdlib `ast` module for `.py` and compiled **Tree-sitter** parsers (`tree-sitter`, `tree-sitter-javascript`, `tree-sitter-typescript`, `tree-sitter-go`, `tree-sitter-rust`) for JS/TS/Go/Rust to extract imports, functions/methods, classes, interfaces, type aliases, enums, structs, traits, and `impl` blocks.
   - Ranks modules by incoming local import reference count (`reference_count`) and greedily packs the highest-impact modules within `config.repo_map_token_budget` (default `1,800` tokens, counted via `tiktoken`).
 - **Context Manager ([`context/manager.py`](context/manager.py)):**
   - Maintains `MessageItem` history with per-message token counts via [`utils/text.py`](utils/text.py) (`tiktoken` encoding for model with `cl100k_base` fallback).
@@ -172,8 +172,8 @@ All tools inherit from `Tool` in [`tool/base.py`](tool/base.py), declare a Pydan
 | Tool           | Kind        | Capabilities & Safeguards                                                                                                                                                                                                                                                        |
 | :------------- | :---------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `read_file`  | `read`    | Reads UTF-8/Latin-1 text files with 1-based `offset` and `limit`, formats with line numbers, enforces `10 MB` max file size and `50,000` token output truncation, rejects binary files (`\x00` byte check), and respects path jail / protected paths.                  |
-| `write_file` | `write`   | Creates or overwrites files (optional `create_directories`), generates unified `FileDiff`, flags overwrites as `is_dangerous=True` for confirmation, enforces path jail / protected paths, and appends Python compile diagnostics.                                         |
-| `edit`       | `write`   | Performs exact string replacement (`old_string` -> `new_string`), supports new-file creation when `old_string == ""`, rejects ambiguous multi-matches unless `replace_all=True`, provides helpful near-match line hints on miss, and appends Python compile diagnostics. |
+| `write_file` | `write`   | Creates or overwrites files (optional `create_directories`), generates unified `FileDiff`, flags overwrites as `is_dangerous=True` for confirmation, enforces path jail / protected paths, and appends multi-language syntax diagnostics. |
+| `edit`       | `write`   | Performs exact string replacement (`old_string` -> `new_string`), supports new-file creation when `old_string == ""`, rejects ambiguous multi-matches unless `replace_all=True`, provides helpful near-match line hints on miss, and appends multi-language syntax diagnostics. |
 | `list_dir`   | `read`    | Lists directory contents sorted directories-first, supports `include_hidden`, and hides protected paths (such as `.env`, `.ssh`, `*.key`) even when `include_hidden=True`.                                                                                             |
 | `glob`       | `read`    | Recursively matches glob patterns (`**`), excludes protected files from results, and caps output at 1,000 matches.                                                                                                                                                             |
 | `grep`       | `read`    | Regex content search with `case_insensitive` support, automatically skips `node_modules`, `__pycache__`, `.git`, `.venv`, binary files, and protected paths, and groups matches by relative file path with line numbers.                                               |
@@ -184,7 +184,10 @@ All tools inherit from `Tool` in [`tool/base.py`](tool/base.py), declare a Pydan
 | `web_fetch`  | `network` | Async HTTP/HTTPS GET fetcher via `httpx` with redirect following, timeout (`5..120s`), status/content-length metadata, and `100 KB` cap.                                                                                                                                   |
 
 - **Post-Edit Diagnostics ([`tool/diagnostics.py`](tool/diagnostics.py)):**
-  - Automatically runs `compile(source, path, "exec")` on `.py`/`.pyi` files immediately after `write_file` and `edit`. Any `SyntaxError` (with file name, line number, and message) is appended directly to `ToolResult.output` and `metadata["diagnostics"]` so the agent fixes syntax errors on the next turn.
+  - Automatically runs syntax validation immediately after `write_file` and `edit`:
+    - **Python (`.py`, `.pyi`):** In-process `compile(source, path, "exec")` check.
+    - **JS / TS / TSX / Go / Rust:** In-process **Tree-sitter** AST error/missing-node detection reporting up to 5 `<file>:<line>` diagnostics (even without external compilers installed), plus `node --check` for JS and `gofmt -e` for Go when available on `PATH`.
+  - Any diagnostics are appended directly to `ToolResult.output` (`[Diagnostics]`) and `metadata["diagnostics"]` so the agent fixes syntax errors on the next turn.
 
 ---
 
@@ -308,7 +311,7 @@ agentic-ide/
 │   ├── compaction.py              # Conversation history summarization (ChatCompactor)
 │   ├── loop_detector.py           # Exact-repeat & cycle detection
 │   ├── manager.py                 # ContextManager, repo map injection, token pruning
-│   └── repo_map.py                # AST-based Python repo map ranked by import references
+│   └── repo_map.py                # AST + Tree-sitter repo map (Python, JS/TS, Go, Rust)
 ├── evals/
 │   ├── README.md                  # Benchmark runner usage guide
 │   ├── runner.py                  # Automated coding eval harness (--mode mock | live)
@@ -323,10 +326,10 @@ agentic-ide/
 │   └── redactor.py                # SecretRedactor (env literals & credential regex scrubbing)
 ├── scripts/
 │   └── test_tool.py               # Example hook logging script
-├── tests/                         # 42-test pytest unit & integration suite
+├── tests/                         # 44-test pytest unit & integration suite
 ├── tool/
 │   ├── base.py                    # Tool ABC, ToolResult, FileDiff, ConfirmationResponse
-│   ├── diagnostics.py             # Post-edit Python compile diagnostics
+│   ├── diagnostics.py             # Post-edit syntax diagnostics (Python, JS/TS, Go, Rust)
 │   ├── discovery.py               # Dynamic .ai-agent/tools/*.py loader
 │   ├── register.py                # ToolRegistry (validation, approval, execution, redaction)
 │   ├── subagents.py               # codebase_investigator & code_reviewer subagents
@@ -357,7 +360,7 @@ python -m venv .venv
 ### 2. Install Dependencies
 
 ```bash
-pip install openai rich pydantic click platformdirs tomli python-dotenv tiktoken httpx ddgs fastmcp pytest pytest-asyncio
+pip install openai rich pydantic click platformdirs tomli python-dotenv tiktoken httpx ddgs fastmcp tree-sitter tree-sitter-javascript tree-sitter-typescript tree-sitter-go tree-sitter-rust pytest pytest-asyncio
 ```
 
 ### 3. Configure `.env`
@@ -446,7 +449,7 @@ Run the full test suite covering tools, approval policies, path jailing, protect
 python -m pytest -v
 ```
 
-Latest verified result: **42 / 42 passed** in `24.56s`.
+Latest verified result: **44 / 44 passed** in `30.27s`.
 
 ### Automated Coding Benchmark (`evals/runner.py`)
 

@@ -39,7 +39,7 @@ def get_system_prompt(
 def _get_repo_map_section(repo_map: str) -> str:
     return f"""# Repository Map
 
-The following is a compact, AST-derived outline of Python modules, imports, and
+The following is a compact, AST/Tree-sitter-derived outline of source modules, imports, and
 top-level symbols. Use it to navigate the project, but inspect source files to
 confirm implementation details before making changes.
 
