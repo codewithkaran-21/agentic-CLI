@@ -230,6 +230,9 @@ class CLI:
                         config=self.config,
                     )
                     await session.initialize()
+                    snapshot.messages, redaction_count = (
+                        session.tool_registry.scrub_message_history(snapshot.messages)
+                    )
                     session.session_id = snapshot.session_id
                     session.created_at = snapshot.created_at
                     session.updated_at = snapshot.updated_at
@@ -258,6 +261,10 @@ class CLI:
                     self.agent.session = session
                     console.print(
                         f"[success]Resumed session: {session.session_id}[/success]"
+                    )
+                    self.tui.print_conversation_history(
+                        snapshot.messages,
+                        redaction_count=redaction_count,
                     )
         elif cmd_name == "/checkpoint":
             persistence_manager = PresistenceManager()

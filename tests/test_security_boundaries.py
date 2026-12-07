@@ -1,4 +1,5 @@
 import asyncio
+import io
 import os
 import subprocess
 import tempfile
@@ -7,6 +8,7 @@ from pathlib import Path
 from unittest.mock import AsyncMock, patch
 
 from config.config import Config, SandboxConfig, SecurityConfig, ShellEnvironmentPolicy
+from rich.console import Console
 from saftey.redactor import SecretRedactor
 from tool.base import FileDiff, Tool, ToolInvocation, ToolKind, ToolResult
 from tool.builtin.grep import GrepTool
@@ -17,6 +19,7 @@ from tool.builtin.read_file import ReadFileTool
 from tool.builtin.shell import ShellParams, ShellTool
 from tool.builtin.write_file import WriteFileTool
 from tool.register import ToolRegistry
+from ui.tui import AGENT_THEME, TUI
 from utils.paths import WorkspaceEscapeError, is_protected_path, resolve_workspace_path
 
 
@@ -210,6 +213,37 @@ class RedactionTests(unittest.TestCase):
         self.assertNotIn("configured-secret-123", str(result.diff.path))
         self.assertGreater(result.metadata["redaction_count"], 0)
 
+    def test_scrubs_saved_assistant_and_tool_messages_not_user_messages(self) -> None:
+        redactor = SecretRedactor(environment={"API_KEY": "configured-secret-123"})
+        history = [
+            {"role": "user", "content": "Please check configured-secret-123"},
+            {
+                "role": "assistant",
+                "content": "The value was configured-secret-123",
+                "tool_calls": [
+                    {
+                        "function": {
+                            "name": "shell",
+                            "arguments": '{"command":"echo configured-secret-123"}',
+                        }
+                    }
+                ],
+            },
+            {"role": "tool", "content": "configured-secret-123"},
+        ]
+
+        scrubbed, count = redactor.scrub_message_history(history)
+
+        self.assertGreater(count, 0)
+        self.assertIn("configured-secret-123", scrubbed[0]["content"])
+        self.assertNotIn("configured-secret-123", scrubbed[1]["content"])
+        self.assertNotIn(
+            "configured-secret-123",
+            scrubbed[1]["tool_calls"][0]["function"]["arguments"],
+        )
+        self.assertNotIn("configured-secret-123", scrubbed[2]["content"])
+        self.assertIn("configured-secret-123", history[1]["content"])
+
     def test_registry_scrubs_before_after_tool_hook(self) -> None:
         class SecretTool(Tool):
             name = "secret_tool"
@@ -389,6 +423,42 @@ class DockerCommandTests(unittest.TestCase):
                 tool._execute_host.assert_not_awaited()
 
         asyncio.run(run_test())
+
+
+class ConversationHistoryTests(unittest.TestCase):
+    def test_tui_renders_restored_user_assistant_and_tool_messages(self) -> None:
+        console = Console(
+            record=True,
+            theme=AGENT_THEME,
+            width=100,
+            file=io.StringIO(),
+        )
+        tui = TUI(Config(), console)
+        tui.print_conversation_history(
+            [
+                {"role": "system", "content": "system prompt"},
+                {"role": "user", "content": "old user question"},
+                {
+                    "role": "assistant",
+                    "content": "old assistant answer",
+                    "tool_calls": [{"function": {"name": "read_file"}}],
+                },
+                {"role": "tool", "tool_call_id": "call-123456", "content": "old tool result"},
+            ],
+            redaction_count=1,
+        )
+
+        rendered = console.export_text()
+        for expected in (
+            "Resumed conversation history",
+            "old user question",
+            "old assistant answer",
+            "read_file",
+            "old tool result",
+            "Redacted 1 historical secret value(s)",
+        ):
+            self.assertIn(expected, rendered)
+        self.assertNotIn("system prompt", rendered)
 
 
 if __name__ == "__main__":

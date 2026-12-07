@@ -164,6 +164,12 @@ class ToolRegistry:
         await hook_system.trigger_after_tool(name, params, result)
         return result
 
+    def scrub_message_history(
+        self, messages: list[dict[str, Any]]
+    ) -> tuple[list[dict[str, Any]], int]:
+        return self._redactor.scrub_message_history(messages)
+
+
 def create_default_registry(config:Config) -> ToolRegistry:
     registry = ToolRegistry(config)
     for tool_class in get_all_builtin_tools():

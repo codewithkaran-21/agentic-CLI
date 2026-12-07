@@ -91,6 +91,83 @@ class TUI:
     def stream_assistant_delta(self , content : str) -> None:
         self.console.print(content , end= "",markup=False)
 
+    def print_conversation_history(
+        self,
+        messages: list[dict[str, Any]],
+        redaction_count: int = 0,
+    ) -> None:
+        self.console.print(Rule(Text("Resumed conversation history", style="assistant")))
+        if redaction_count:
+            self.console.print(
+                Text(
+                    f"Redacted {redaction_count} historical secret value(s)",
+                    style="warning",
+                )
+            )
+
+        rendered = 0
+        for message in messages:
+            role = message.get("role")
+            if role == "system":
+                continue
+
+            content = message.get("content")
+            content = content if isinstance(content, str) else ""
+            if role == "tool" and content:
+                content = truncate_text(
+                    content,
+                    self.config.model_name,
+                    self._max_block_tokens,
+                    suffix="\n... [historical tool output truncated]",
+                )
+
+            body = []
+            if content:
+                body.append(Markdown(content))
+
+            tool_calls = message.get("tool_calls")
+            if role == "assistant" and isinstance(tool_calls, list):
+                names = []
+                for tool_call in tool_calls:
+                    if not isinstance(tool_call, dict):
+                        continue
+                    function = tool_call.get("function")
+                    name = function.get("name") if isinstance(function, dict) else None
+                    if isinstance(name, str):
+                        names.append(name)
+                if names:
+                    body.append(Text(f"Tool call(s): {', '.join(names)}", style="muted"))
+
+            if not body:
+                continue
+
+            if role == "user":
+                title, style = "You", "user"
+            elif role == "assistant":
+                title, style = "Assistant", "assistant"
+            elif role == "tool":
+                tool_id = message.get("tool_call_id")
+                title = f"Tool result ({tool_id[:8]})" if isinstance(tool_id, str) else "Tool result"
+                style = "tool.read"
+            else:
+                title, style = str(role or "Message").title(), "muted"
+
+            renderable = Group(*body) if len(body) > 1 else body[0]
+            self.console.print(
+                Panel(
+                    renderable,
+                    title=title,
+                    title_align="left",
+                    border_style=style,
+                    box=box.ROUNDED,
+                    padding=(0, 1),
+                )
+            )
+            rendered += 1
+
+        if not rendered:
+            self.console.print(Text("No saved conversation messages.", style="muted"))
+
     def _ordered_args(self , tool_name : str , args : dict[str,Any]) -> list[tuple]:
         _PREFERRED_ORDER = {
             "read_file" : ["path" , "offset","limit"],

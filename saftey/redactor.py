@@ -1,3 +1,4 @@
+import copy
 import os
 import re
 from pathlib import Path
@@ -96,6 +97,18 @@ class SecretRedactor:
         if redactions:
             result.metadata["redaction_count"] = redactions
         return result
+
+    def scrub_message_history(
+        self, messages: list[dict[str, Any]]
+    ) -> tuple[list[dict[str, Any]], int]:
+        sanitized = copy.deepcopy(messages)
+        redactions = 0
+        for index, message in enumerate(sanitized):
+            if message.get("role") not in {"assistant", "tool"}:
+                continue
+            sanitized[index], count = self._scrub_value(message)
+            redactions += count
+        return sanitized, redactions
 
     def _scrub_value(self, value: Any) -> tuple[Any, int]:
         if isinstance(value, str):
