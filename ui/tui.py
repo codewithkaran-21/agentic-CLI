@@ -6,7 +6,6 @@ from rich import box
 from rich.markdown import Markdown
 from rich.console import Console 
 from rich.theme import Theme
-from rich.prompt import Confirm
 from rich.rule import Rule
 from rich.text import Text
 from rich.console import Group
@@ -15,7 +14,7 @@ from rich.panel import Panel
 from rich.table import Table
 from rich.theme import Theme
 from config.config import Config
-from tool.base import ToolConfirmation
+from tool.base import ConfirmationResponse, ToolConfirmation
 from utils.paths import display_path_rel_to_cwd
 from utils.text import truncate_text
 
@@ -51,9 +50,11 @@ SLASH_COMMANDS = [
     ("/tools", "List available tools"),
     ("/mcp", "Show MCP server status"),
     ("/save", "Save the current session"),
-    ("/checkpoint [name]", "Create a checkpoint"),
+    ("/checkpoint [name]", "Create a workspace & chat checkpoint"),
     ("/checkpoints", "List available checkpoints"),
-    ("/restore <checkpoint_id>", "Restore a checkpoint"),
+    ("/restore <checkpoint_id>", "Restore workspace & chat from a checkpoint"),
+    ("/undo", "Revert last turn's file & chat changes"),
+    ("/redo", "Reapply the last undone turn"),
     ("/sessions", "List saved sessions"),
     ("/resume <session_id>", "Resume a saved session"),
 ]
@@ -582,7 +583,7 @@ class TUI:
         self.console.print(panel)
 
 
-    def handle_confirmation(self, confirmation : ToolConfirmation) -> bool:
+    def handle_confirmation(self, confirmation : ToolConfirmation) -> ConfirmationResponse:
         output = [
             Text(confirmation.tool_name,style="tool"),
             Text(confirmation.description,style="code")
@@ -613,7 +614,19 @@ class TUI:
                 padding = (1,2)
             )
         )
-        return Confirm.ask("Approve?", console=self.console, default=False)
+        choice = self.console.input(
+            "[warning]Approve?[/warning] [dim][y]es / [n]o / [f]eedback (or type reason):[/dim] "
+        ).strip()
+
+        lower = choice.lower()
+        if lower in {"y", "yes"}:
+            return ConfirmationResponse(approved=True)
+        if lower in {"", "n", "no"}:
+            return ConfirmationResponse(approved=False)
+        if lower in {"f", "feedback"}:
+            reason = self.console.input("[info]Feedback for the agent:[/info] ").strip()
+            return ConfirmationResponse(approved=False, reason=reason or None)
+        return ConfirmationResponse(approved=False, reason=choice)
 
     def show_help(self) -> None:
         self.print_slash_commands()

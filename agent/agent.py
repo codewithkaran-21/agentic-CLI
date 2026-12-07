@@ -3,15 +3,16 @@ import json
 from pathlib import Path
 from typing import AsyncGenerator, Awaitable, Callable
 from agent.events import AgentEvent , AgentEventType
+from agent.presistence import SessionSnapshot
 from agent.session import Session
 from client.response import StreamEventType, TokenUsage, ToolCall, ToolResultMessage
 from config.config import Config 
 from prompts.system import create_loop_breaker_prompt
-from tool.base import ToolConfirmation
+from tool.base import ConfirmationResponse, ToolConfirmation
 from tool.register import create_default_registry
 
 class Agent:
-    def __init__(self , config : Config , confirmation_callback : Callable[[ToolConfirmation], Awaitable[bool]] | None = None):
+    def __init__(self , config : Config , confirmation_callback : Callable[[ToolConfirmation], Awaitable[bool | ConfirmationResponse] | bool | ConfirmationResponse] | None = None):
         self.config = config
         self.session = Session(self.config)
         self.session.approval_manager.confirmation_callback = confirmation_callback
@@ -20,6 +21,8 @@ class Agent:
         if self.session.context_manager is None:
             await self.session.initialize()
 
+        pre_run_snapshot = self.session.create_snapshot()
+
         await self.session.hook_system.trigger_before_agent(message)
         yield AgentEvent.agent_start(message)
         # add user messaged to context
@@ -27,7 +30,7 @@ class Agent:
 
         final_response : str | None = None
 
-        async for event in self._agentic_loop():
+        async for event in self._agentic_loop(pre_run_snapshot=pre_run_snapshot):
             yield event 
 
             if event.type == AgentEventType.TEXT_COMPLETE:
@@ -36,9 +39,10 @@ class Agent:
         await self.session.hook_system.trigger_after_agent(message , final_response)
         yield AgentEvent.agent_end(final_response)
 
-    async def _agentic_loop(self) -> AsyncGenerator[AgentEvent , None]:
+    async def _agentic_loop(self, pre_run_snapshot: SessionSnapshot | None = None) -> AsyncGenerator[AgentEvent , None]:
 
         max_turns = self.config.max_turns
+        mutation_snapshot_taken = False
 
         for turn_num in range(max_turns):
         
@@ -123,6 +127,20 @@ class Agent:
                     args=tool_call.arguments,
                 )
 
+                tool_obj = self.session.tool_registry.get(tool_call.name)
+                pending_undo = False
+                if (
+                    not mutation_snapshot_taken
+                    and pre_run_snapshot is not None
+                    and tool_obj is not None
+                    and tool_obj.is_mutating(tool_call.arguments)
+                ):
+                    git_sha = await self.session.checkpoint_manager.create_snapshot(
+                        f"pre-turn-{self.session.turn_count}"
+                    )
+                    pre_run_snapshot.git_commit_sha = git_sha
+                    pending_undo = True
+
                 result = await self.session.tool_registry.invoke(
                     tool_call.name,
                     tool_call.arguments,
@@ -130,6 +148,19 @@ class Agent:
                     self.session.hook_system,
                     self.session.approval_manager
                 )
+
+                if pending_undo:
+                    rejected = (
+                        not result.success
+                        and result.error is not None
+                        and (
+                            result.error.startswith("Operation rejected")
+                            or result.error.startswith("User rejected")
+                        )
+                    )
+                    if not rejected:
+                        self.session.push_undo(pre_run_snapshot)
+                        mutation_snapshot_taken = True
 
                 yield AgentEvent.tool_call_complete(
                     tool_call.call_id,

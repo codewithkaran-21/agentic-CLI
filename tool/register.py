@@ -121,10 +121,13 @@ class ToolRegistry:
                     return result
 
                 elif decision == ApprovalDecision.NEEDS_CONFIRMATION:
-                    approved = await approval_manager.request_confirmation(confirmation)
+                    confirmation_res = await approval_manager.request_confirmation(confirmation)
 
-                    if not approved:
-                        result = ToolResult.error_result("User rejetced the operation")
+                    if not confirmation_res.approved:
+                        error_msg = "User rejected the operation"
+                        if confirmation_res.reason:
+                            error_msg = f"User rejected the operation. Feedback: {confirmation_res.reason}"
+                        result = ToolResult.error_result(error_msg)
                         await hook_system.trigger_after_tool(name , params , result)
                         return result
 

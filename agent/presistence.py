@@ -5,6 +5,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 import json
 import os
+import re
 from typing import Any
 
 from client.response import TokenUsage
@@ -19,6 +20,7 @@ class SessionSnapshot:
     turn_count : int 
     messages : list[dict[str,Any]]
     total_usage : TokenUsage = field(default_factory=TokenUsage)
+    git_commit_sha : str | None = None
 
     def to_dict(self) -> dict[str,Any]:
         return {
@@ -33,6 +35,7 @@ class SessionSnapshot:
                 "total_tokens": self.total_usage.total_tokens,
                 "cached_tokens": self.total_usage.cached_tokens,
             },
+            "git_commit_sha": self.git_commit_sha,
         }
 
     @classmethod
@@ -45,6 +48,7 @@ class SessionSnapshot:
             turn_count = data["turn_count"],
             messages = data["messages"],
             total_usage = TokenUsage(**usage_data),
+            git_commit_sha = data.get("git_commit_sha"),
         )
 
 class PresistenceManager:
@@ -101,14 +105,19 @@ class PresistenceManager:
                     "session_id": data["session_id"],
                     "updated_at": data["updated_at"],
                     "turn_count": data["turn_count"],
+                    "has_file_snapshot": bool(data.get("git_commit_sha")),
                 }
             )
         checkpoints.sort(key=lambda x: x["updated_at"], reverse=True)
         return checkpoints
 
-    def save_checkpoint(self, snapshot : SessionSnapshot) -> str:
+    def save_checkpoint(self, snapshot : SessionSnapshot, name: str | None = None) -> str:
         timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-        checkpoint_id = f"{snapshot.session_id}_{timestamp}"
+        if name:
+            safe_name = re.sub(r"[^a-zA-Z0-9_-]", "_", name).strip("_")
+            checkpoint_id = f"{safe_name}_{timestamp}" if safe_name else f"{snapshot.session_id}_{timestamp}"
+        else:
+            checkpoint_id = f"{snapshot.session_id}_{timestamp}"
         file_path = self.checkpoints_dir / f"{checkpoint_id}.json"
 
         with open(file_path, "w", encoding="utf-8") as fp:

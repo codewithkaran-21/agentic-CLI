@@ -5,7 +5,7 @@ from enum import Enum
 from pathlib import Path
 from typing import Any, Awaitable, Callable
 from config.config import ApprovalPolicy
-from tool.base import ToolConfirmation
+from tool.base import ConfirmationResponse, ToolConfirmation
 
 
 class ApprovalDecision(str , Enum):
@@ -85,7 +85,7 @@ def is_safe_command(command : str) -> bool:
     return False
 
 class ApprovalManager:
-    def __init__(self, approval_policy : ApprovalPolicy , cwd : Path , confirmation_callback : Callable[[ToolConfirmation] , bool | Awaitable[bool]] | None = None) -> None:
+    def __init__(self, approval_policy : ApprovalPolicy , cwd : Path , confirmation_callback : Callable[[ToolConfirmation] , bool | ConfirmationResponse | Awaitable[bool | ConfirmationResponse]] | None = None) -> None:
         self.approval_policy = approval_policy
         self.cwd = cwd 
         self.confirmation_callback = confirmation_callback
@@ -138,11 +138,13 @@ class ApprovalManager:
 
         return ApprovalDecision.APPROVED
 
-    async def request_confirmation(self, confirmation : ToolConfirmation) -> bool:
+    async def request_confirmation(self, confirmation : ToolConfirmation) -> ConfirmationResponse:
         if self.confirmation_callback:
             result = self.confirmation_callback(confirmation)
             if inspect.isawaitable(result):
-                return bool(await result)
-            return bool(result)
-        return True
+                result = await result
+            if isinstance(result, ConfirmationResponse):
+                return result
+            return ConfirmationResponse(approved=bool(result))
+        return ConfirmationResponse(approved=True)
         

@@ -261,24 +261,24 @@ class CLI:
                     )
         elif cmd_name == "/checkpoint":
             persistence_manager = PresistenceManager()
-            session_snapshot = SessionSnapshot(
-                session_id=self.agent.session.session_id,
-                created_at=self.agent.session.created_at,
-                updated_at=self.agent.session.updated_at,
-                turn_count=self.agent.session.turn_count,
-                messages=self.agent.session.context_manager.get_messages(),
-                total_usage=self.agent.session.context_manager.total_usage,
+            git_sha = await self.agent.session.checkpoint_manager.create_snapshot(
+                f"checkpoint-{cmd_args or self.agent.session.turn_count}"
             )
+            session_snapshot = self.agent.session.create_snapshot(git_commit_sha=git_sha)
 
-            checkpoint_id = persistence_manager.save_checkpoint(session_snapshot)
-            console.print(f"[success]Checkpoint created: {checkpoint_id}[/success]")
+            checkpoint_id = persistence_manager.save_checkpoint(
+                session_snapshot, name=cmd_args or None
+            )
+            snap_note = f" (workspace snapshot: {git_sha[:8]})" if git_sha else ""
+            console.print(f"[success]Checkpoint created: {checkpoint_id}{snap_note}[/success]")
 
         elif cmd_name == "/checkpoints":
             persistence_manager = PresistenceManager()
             checkpoints = persistence_manager.list_checkpoints()
             console.print("\n[bold]Saved Checkpoints[/bold]")
             for cp in checkpoints:
-                console.print(f"  • {cp['checkpoint_id']} (turns: {cp['turn_count']}, updated: {cp['updated_at']})")
+                fs_tag = " [files+chat]" if cp.get("has_file_snapshot") else " [chat only]"
+                console.print(f"  • {cp['checkpoint_id']}{fs_tag} (turns: {cp['turn_count']}, updated: {cp['updated_at']})")
 
         elif cmd_name == "/restore":
             if not cmd_args:
@@ -289,38 +289,38 @@ class CLI:
                 if not snapshot:
                     console.print(f"[error]Checkpoint does not exist [/error]")
                 else:
-                    session = Session(config=self.config,)
-
-                    await session.initialize()
-                    session.session_id = snapshot.session_id
-                    session.created_at = snapshot.created_at
-                    session.updated_at = snapshot.updated_at
-                    session.turn_count = snapshot.turn_count
-                    session.context_manager.total_usage = snapshot.total_usage
-
-                    for msg in snapshot.messages:
-                        if msg.get("role") == "system":
-                            continue
-                        elif msg["role"] == "user":
-                            session.context_manager.add_user_message(
-                                msg.get("content", "")
-                            )
-                        elif msg["role"] == "assistant":
-                            session.context_manager.add_assistant_message(
-                                msg.get("content", ""), msg.get("tool_calls")
-                            )
-                        elif msg["role"] == "tool":
-                            session.context_manager.add_tool_result(
-                                msg.get("tool_call_id", ""), msg.get("content", "")
-                            )
-
-                    await self.agent.session.client.close()
-                    await self.agent.session.mcp_manager.shutdown()
-
-                    self.agent.session = session
+                    file_ok, file_msg = await self.agent.session.restore_snapshot(snapshot)
                     console.print(
-                        f"[success]Resumed session: {session.session_id}, checkpoint: {cmd_args}[/success]"
+                        f"[success]Restored checkpoint: {cmd_args} ({file_msg})[/success]"
                     )
+
+        elif cmd_name == "/undo":
+            prev_snapshot = self.agent.session.pop_undo()
+            if not prev_snapshot:
+                console.print("[warning]Nothing to undo.[/warning]")
+            else:
+                redo_sha = await self.agent.session.checkpoint_manager.create_snapshot(
+                    f"redo-turn-{self.agent.session.turn_count}"
+                )
+                redo_snapshot = self.agent.session.create_snapshot(git_commit_sha=redo_sha)
+                self.agent.session.push_redo(redo_snapshot)
+
+                _, file_msg = await self.agent.session.restore_snapshot(prev_snapshot)
+                console.print(f"[success]Undone last mutating turn ({file_msg})[/success]")
+
+        elif cmd_name == "/redo":
+            redo_snapshot = self.agent.session.pop_redo()
+            if not redo_snapshot:
+                console.print("[warning]Nothing to redo.[/warning]")
+            else:
+                undo_sha = await self.agent.session.checkpoint_manager.create_snapshot(
+                    f"undo-turn-{self.agent.session.turn_count}"
+                )
+                undo_snapshot = self.agent.session.create_snapshot(git_commit_sha=undo_sha)
+                self.agent.session._undo_stack.append(undo_snapshot)
+
+                _, file_msg = await self.agent.session.restore_snapshot(redo_snapshot)
+                console.print(f"[success]Redone turn ({file_msg})[/success]")
                     
 
         

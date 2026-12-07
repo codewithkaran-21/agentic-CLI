@@ -66,6 +66,12 @@ class ToolConfirmation:
     is_dangerous : bool = False
 
 
+@dataclass
+class ConfirmationResponse:
+    approved: bool
+    reason: str | None = None
+
+
 class ToolKind(str , Enum):
     READ = "read"
     WRITE = "write"

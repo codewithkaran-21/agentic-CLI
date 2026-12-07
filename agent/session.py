@@ -1,8 +1,12 @@
+import copy
 from datetime import datetime
 import json
 from typing import Any
 import uuid
+from agent.checkpoints import ShadowGitManager
+from agent.presistence import SessionSnapshot
 from client.llm_client import LLMClient
+from client.response import TokenUsage
 from config.config import Config
 from config.loader import get_data_dir
 from context.compaction import ChatCompactor
@@ -27,6 +31,9 @@ class Session:
         self.approval_manager = ApprovalManager(self.config.approval , self.config.cwd)
         self.loop_detector = LoopDetector()
         self.hook_system = HookSystem(config)
+        self.checkpoint_manager = ShadowGitManager(self.config.cwd)
+        self._undo_stack: list[SessionSnapshot] = []
+        self._redo_stack: list[SessionSnapshot] = []
         self.session_id = str(uuid.uuid4())
         self.created_at = datetime.now()
         self.updated_at = datetime.now()
@@ -81,6 +88,75 @@ class Session:
             return "\n".join(lines)
         except Exception:
             return None
+
+    def create_snapshot(self, git_commit_sha: str | None = None) -> SessionSnapshot:
+        messages = copy.deepcopy(self.context_manager.get_messages()) if self.context_manager else []
+        usage = self.context_manager.total_usage if self.context_manager else TokenUsage()
+        usage_copy = TokenUsage(
+            prompt_tokens=usage.prompt_tokens,
+            completion_tokens=usage.completion_tokens,
+            total_tokens=usage.total_tokens,
+            cached_tokens=usage.cached_tokens,
+        )
+        return SessionSnapshot(
+            session_id=self.session_id,
+            created_at=self.created_at,
+            updated_at=self.updated_at,
+            turn_count=self._turn_count,
+            messages=messages,
+            total_usage=usage_copy,
+            git_commit_sha=git_commit_sha,
+        )
+
+    def push_undo(self, snapshot: SessionSnapshot) -> None:
+        self._undo_stack.append(snapshot)
+        self._redo_stack.clear()
+
+    def pop_undo(self) -> SessionSnapshot | None:
+        return self._undo_stack.pop() if self._undo_stack else None
+
+    def push_redo(self, snapshot: SessionSnapshot) -> None:
+        self._redo_stack.append(snapshot)
+
+    def pop_redo(self) -> SessionSnapshot | None:
+        return self._redo_stack.pop() if self._redo_stack else None
+
+    async def restore_snapshot(self, snapshot: SessionSnapshot) -> tuple[bool, str]:
+        file_restored = False
+        file_msg = "No file snapshot in checkpoint (restored conversation only)"
+        if snapshot.git_commit_sha:
+            file_restored, file_msg = await self.checkpoint_manager.restore_snapshot(snapshot.git_commit_sha)
+
+        self.session_id = snapshot.session_id
+        self.created_at = snapshot.created_at
+        self.updated_at = snapshot.updated_at
+        self._turn_count = snapshot.turn_count
+        self.loop_detector.clear()
+
+        if self.context_manager:
+            self.context_manager.clear()
+            self.context_manager.total_usage = TokenUsage(
+                prompt_tokens=snapshot.total_usage.prompt_tokens,
+                completion_tokens=snapshot.total_usage.completion_tokens,
+                total_tokens=snapshot.total_usage.total_tokens,
+                cached_tokens=snapshot.total_usage.cached_tokens,
+            )
+            for msg in snapshot.messages:
+                role = msg.get("role")
+                if role == "system":
+                    continue
+                elif role == "user":
+                    self.context_manager.add_user_message(msg.get("content", ""))
+                elif role == "assistant":
+                    self.context_manager.add_assistant_message(
+                        msg.get("content", ""), msg.get("tool_calls")
+                    )
+                elif role == "tool":
+                    self.context_manager.add_tool_result(
+                        msg.get("tool_call_id", ""), msg.get("content", "")
+                    )
+
+        return file_restored, file_msg
 
     def increament_turn(self) -> int:
         self._turn_count += 1
