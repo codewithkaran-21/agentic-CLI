@@ -265,6 +265,20 @@ class TUI:
 
         blocks = []
 
+        if isinstance(metadata, dict):
+            sandbox_mode = metadata.get("sandbox_mode")
+            if sandbox_mode == "docker":
+                blocks.append(Text("Execution: Docker sandbox", style="muted"))
+            elif sandbox_mode == "host":
+                blocks.append(Text("Execution: host (not sandboxed)", style="warning"))
+            if metadata.get("sandbox_fallback"):
+                blocks.append(Text("Docker unavailable; host fallback used", style="warning"))
+            redaction_count = metadata.get("redaction_count")
+            if isinstance(redaction_count, int) and redaction_count > 0:
+                blocks.append(
+                    Text(f"Redacted {redaction_count} secret value(s)", style="warning")
+                )
+
         if isinstance(metadata,dict) and isinstance(metadata.get("path"),str):
             primary_path = metadata.get("path")
 

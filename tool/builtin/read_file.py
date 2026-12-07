@@ -1,7 +1,7 @@
 from pydantic import BaseModel, Field
 
 from tool.base import Tool, ToolInvocation, ToolKind, ToolResult
-from utils.paths import is_binary_file, resolve_path
+from utils.paths import is_binary_file
 from utils.text import count_tokens, truncate_text
 
 
@@ -36,7 +36,10 @@ class ReadFileTool(Tool):
 
     async def execute(self , invocation : ToolInvocation) -> ToolResult:
         params = ReadFileParams(**invocation.params)
-        path = resolve_path(invocation.cwd , params.path)
+        try:
+            path = self.resolve_safe_path(invocation.cwd, params.path)
+        except ValueError as e:
+            return ToolResult.error_result(str(e))
 
 
         if not path.exists():

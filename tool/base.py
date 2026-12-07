@@ -5,6 +5,7 @@ from pathlib import Path
 from typing import Any
 from dataclasses import dataclass, field
 from pydantic import BaseModel, ValidationError 
+from utils.paths import is_protected_path, resolve_safe_path
 
 @dataclass
 class ToolInvocation:
@@ -123,6 +124,25 @@ class Tool(abc.ABC):
 
     def __init__(self, config: Config | None = None) -> None:
         self.config = config
+
+    def resolve_safe_path(self, base: Path, path: str | Path | None) -> Path:
+        security = getattr(self.config, "security", None)
+        return resolve_safe_path(
+            base,
+            path,
+            allow_outside=getattr(security, "allow_outside_workspace", False),
+            allow_protected=getattr(security, "allow_protected_paths", False),
+            blocked_patterns=getattr(security, "protected_patterns", None),
+        )
+
+    def is_path_protected(self, path: str | Path) -> bool:
+        security = getattr(self.config, "security", None)
+        if getattr(security, "allow_protected_paths", False):
+            return False
+        return is_protected_path(
+            path,
+            getattr(security, "protected_patterns", None),
+        )
 
     @property    
     def schema(self) -> dict[str,Any] | type["BaseModel"]:

@@ -234,6 +234,45 @@ max_turns = 100
 max_tool_output_tokens = 50000
 ```
 
+### Sandbox and secret protection
+
+Shell execution remains in host mode by default for compatibility. To run shell
+commands in Docker, configure:
+
+```toml
+[sandbox]
+mode = "docker"
+image = "python:3.12-slim"
+network_enabled = false
+memory_limit = "512m"
+cpus = 1.0
+pids_limit = 64
+fallback_to_host = false
+
+[security]
+allow_outside_workspace = false
+allow_protected_paths = false
+protected_patterns = [".env", ".env.*", ".ssh", ".aws", "*.pem", "*.key", "id_rsa*", "id_ed25519*", "credentials", "credentials.*"]
+redact_sensitive_environment = true
+redact_min_length = 8
+```
+
+The Docker image must already exist locally; the agent does not pull images.
+Docker mode disables container networking by default, applies CPU, memory, and
+process limits, mounts the workspace, and masks protected paths inside the
+container. `fallback_to_host` is opt-in and only applies if Docker is missing or
+the Docker daemon cannot be reached. Host mode is **not** an execution sandbox.
+
+File tools reject paths outside the workspace and block protected files by
+default, including common environment files, SSH/AWS directories, private keys,
+and credential files. The two `allow_*` settings are trusted configuration
+overrides. When Docker mode is enabled with the outside-workspace override, the
+requested external working directory is mounted as the container's workspace;
+the container still cannot access other host paths. Tool results are scrubbed
+before being passed to hooks, the UI, or model context. Scrubbing catches common
+credential formats and sensitive environment-variable values, but is a
+safeguard rather than a guarantee that every possible secret can be detected.
+
 ---
 
 ## How the agent thinks

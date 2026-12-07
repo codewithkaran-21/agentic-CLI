@@ -1,86 +1,59 @@
-import os
 from pathlib import Path
 
 from pydantic import BaseModel, Field
 
 from tool.base import Tool, ToolInvocation, ToolKind, ToolResult
-from utils.paths import is_binary_file, resolve_path
 
 
 class GlobParams(BaseModel):
-
-    pattern : str = Field(...,description="Glob pattern to match")
-
-    path : str = Field("." , description = "Directory to search in (default: current directory)")
+    pattern: str = Field(..., description="Glob pattern to match")
+    path: str = Field(".", description="Directory to search in (default: current directory)")
 
 
 class GlobTool(Tool):
     name = "glob"
-
-    description = ("Find files matching a glob pattern. Supports ** for recursive matching.")
-
+    description = "Find files matching a glob pattern. Supports ** for recursive matching."
     kind = ToolKind.READ
-
     schema = GlobParams
 
-    async def execute(self , invocation : ToolInvocation) -> ToolResult:
+    async def execute(self, invocation: ToolInvocation) -> ToolResult:
         params = GlobParams(**invocation.params)
-
-        search_path = resolve_path(invocation.cwd , params.path)
+        try:
+            search_path = self.resolve_safe_path(invocation.cwd, params.path)
+        except ValueError as e:
+            return ToolResult.error_result(str(e))
 
         if not search_path.exists() or not search_path.is_dir():
             return ToolResult.error_result(f"Directory does not exist: {search_path}")
 
         try:
-            matches = list(search_path.glob(params.pattern))
-
-            matches = [p for p in matches if p.is_file()]
-        
+            matches = [
+                path
+                for path in search_path.glob(params.pattern)
+                if self._is_safe_match(invocation.cwd, path) and path.is_file()
+            ]
         except Exception as e:
             return ToolResult.error_result(f"Error searching: {e}")
 
-
         output_lines = []
-
         for file_path in matches[:1000]:
             try:
                 rel_path = file_path.relative_to(invocation.cwd)
-
-            except Exception:
+            except ValueError:
                 rel_path = file_path
-
             output_lines.append(str(rel_path))
 
-        if len(matches) > 1000:  
-            output_lines.append(f"...(limited to 1000 results)")
+        if len(matches) > 1000:
+            output_lines.append("...(limited to 1000 results)")
 
         return ToolResult.success_result(
             "\n".join(output_lines),
-            metadata={
-                "path": str(search_path),
-                "matches": len(matches),
-            },
+            metadata={"path": str(search_path), "matches": len(matches)},
         )
 
-    def _find_files(self , search_path : Path) -> list[Path]:
-
-        files = []
-
-        for root , dirs , filenames in os.walk(search_path):
-            dirs[:] = [
-                d for d in dirs 
-                if d not in {"node_modules","__pycache__",".git",".venv","venv"}
-            ]
-
-            for filename in filenames:
-                if filename.startswith("."):
-                    continue
-
-                file_path = Path(root) / filename
-                
-                if not is_binary_file(file_path):
-                    files.append(file_path)
-
-                    if len(files) >= 500:
-                        return files
-        return files
+    def _is_safe_match(self, workspace: Path, path: Path) -> bool:
+        try:
+            self.resolve_safe_path(workspace, path)
+        except ValueError:
+            return False
+        return True

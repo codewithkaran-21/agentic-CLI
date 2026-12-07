@@ -3,7 +3,7 @@ from pathlib import Path
 from pydantic import BaseModel , Field
 import re
 from tool.base import Tool, ToolInvocation, ToolKind, ToolResult
-from utils.paths import resolve_path , is_binary_file
+from utils.paths import is_binary_file
 
 
 
@@ -31,7 +31,10 @@ class GrepTool(Tool):
 
         params = GrepParams(**invocation.params)
 
-        search_path = resolve_path(invocation.cwd , params.path)
+        try:
+            search_path = self.resolve_safe_path(invocation.cwd, params.path)
+        except ValueError as e:
+            return ToolResult.error_result(str(e))
 
         if not search_path.exists():
             return ToolResult.error_result(f"Path does not exist: {search_path}")
@@ -45,7 +48,7 @@ class GrepTool(Tool):
             return ToolResult.error_result(f"Invalid regex pattern: {e}")
 
         if search_path.is_dir():
-            files = self._find_files(search_path)
+            files = self._find_files(search_path, invocation.cwd)
 
         else:
             files = [search_path]
@@ -100,7 +103,7 @@ class GrepTool(Tool):
         )
 
 
-    def _find_files(self , search_path : Path) -> list[Path]:
+    def _find_files(self , search_path : Path, workspace: Path) -> list[Path]:
         files = []
 
         for root, dirs, filenames in os.walk(search_path):
@@ -108,16 +111,24 @@ class GrepTool(Tool):
                 d
                 for d in dirs
                 if d not in {"node_modules", "__pycache__", ".git", ".venv", "venv"}
+                and self._is_safe_match(workspace, Path(root) / d)
             ]
 
             for filename in filenames:
-                if filename.startswith("."):
+                file_path = Path(root) / filename
+                if filename.startswith(".") or not self._is_safe_match(workspace, file_path):
                     continue
 
-                file_path = Path(root) / filename
                 if not is_binary_file(file_path):
                     files.append(file_path)
                     if len(files) >= 500:
                         return files
 
         return files
+
+    def _is_safe_match(self, workspace: Path, path: Path) -> bool:
+        try:
+            self.resolve_safe_path(workspace, path)
+        except ValueError:
+            return False
+        return True

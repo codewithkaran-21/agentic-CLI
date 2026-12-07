@@ -3,9 +3,6 @@
 from pydantic import BaseModel, Field
 
 from tool.base import Tool, ToolInvocation, ToolKind , ToolResult
-from utils.paths import resolve_path
-
-
 class ListDirParams(BaseModel):
 
     path : str = Field(".",description="Directory path to list (default: current directory)")
@@ -23,15 +20,16 @@ class ListDirTool(Tool):
     async def execute(self , invocation : ToolInvocation) -> ToolResult:
         params = ListDirParams(**invocation.params)
 
-        dir_path = resolve_path(invocation.cwd,params.path)
+        try:
+            dir_path = self.resolve_safe_path(invocation.cwd, params.path)
+        except ValueError as e:
+            return ToolResult.error_result(str(e))
 
         if not dir_path.exists() or not dir_path.is_dir():
             return ToolResult.error_result(f"Directory does not exist: {dir_path}")
 
         try:
-            items = sorted(
-                dir_path.iterdir(), key = lambda p : (not p.is_dir() , p.name.lower())
-            )
+            items = list(dir_path.iterdir())
 
         except Exception as e:
             return ToolResult.error_result(f"Error listing directory: {e}")
@@ -39,6 +37,17 @@ class ListDirTool(Tool):
 
         if not params.include_hidden:
             items = [item for item in items if not item.name.startswith(".")]
+
+        safe_items = []
+        for item in items:
+            try:
+                self.resolve_safe_path(invocation.cwd, item)
+            except ValueError:
+                continue
+            safe_items.append(item)
+        items = sorted(
+            safe_items, key=lambda p: (not p.is_dir(), p.name.lower())
+        )
 
         if not items:
             return ToolResult.success_result(

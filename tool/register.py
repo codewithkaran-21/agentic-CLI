@@ -1,3 +1,4 @@
+import os
 from pathlib import Path
 from typing import Any
 from hooks.hooks_system import HookSystem
@@ -7,6 +8,7 @@ from config.config import Config
 from tool.base import Tool, ToolInvocation, ToolResult 
 import logging
 from tool.builtin import get_all_builtin_tools
+from saftey.redactor import SecretRedactor
 
 logger = logging.getLogger(__name__)
 
@@ -16,6 +18,13 @@ class ToolRegistry:
         self._tools : dict[str, Tool] = {}
         self._mcp_tools : dict[str, Tool] = {}
         self.config = config
+        environment = dict(os.environ)
+        environment.update(config.shell_environment.set_vars)
+        self._redactor = SecretRedactor(
+            environment=environment,
+            minimum_length=config.security.redact_min_length,
+            redact_environment=config.security.redact_sensitive_environment,
+        )
 
     @property
     def connected_mcp_servers(self) -> list[Tool]:
@@ -81,8 +90,7 @@ class ToolRegistry:
                 }
             )
 
-            await hook_system.trigger_after_tool(name , params , result)
-            return result
+            return await self._finish_result(name, params, result, hook_system)
 
         validation_errors = tool.validate_params(params)
         if validation_errors:
@@ -93,8 +101,7 @@ class ToolRegistry:
                     "validation_errors" : validation_errors
                 }
             )
-            await hook_system.trigger_after_tool(name , params , result)
-            return result
+            return await self._finish_result(name, params, result, hook_system)
         await hook_system.trigger_before_tool(name , params)
         invocation = ToolInvocation(
             params=params,
@@ -102,7 +109,11 @@ class ToolRegistry:
         )
 
         if approval_manager:
-            confirmation = await tool.get_confirmation(invocation)
+            try:
+                confirmation = await tool.get_confirmation(invocation)
+            except ValueError as e:
+                result = ToolResult.error_result(str(e))
+                return await self._finish_result(name, params, result, hook_system)
             if confirmation:
                 context = ApprovalContext(
                     tool_name=name,
@@ -116,9 +127,7 @@ class ToolRegistry:
                 decision = await approval_manager.check_approval(context)
                 if decision == ApprovalDecision.REJECTED:
                     result = ToolResult.error_result(f"Operation rejected by saftey policy") 
-
-                    await hook_system.trigger_after_tool(name , params , result)
-                    return result
+                    return await self._finish_result(name, params, result, hook_system)
 
                 elif decision == ApprovalDecision.NEEDS_CONFIRMATION:
                     confirmation_res = await approval_manager.request_confirmation(confirmation)
@@ -128,8 +137,7 @@ class ToolRegistry:
                         if confirmation_res.reason:
                             error_msg = f"User rejected the operation. Feedback: {confirmation_res.reason}"
                         result = ToolResult.error_result(error_msg)
-                        await hook_system.trigger_after_tool(name , params , result)
-                        return result
+                        return await self._finish_result(name, params, result, hook_system)
 
         try:
             result = await tool.execute(invocation)
@@ -143,7 +151,17 @@ class ToolRegistry:
 
                 }
             )
-        await hook_system.trigger_after_tool(name , params , result)
+        return await self._finish_result(name, params, result, hook_system)
+
+    async def _finish_result(
+        self,
+        name: str,
+        params: dict[str, Any],
+        result: ToolResult,
+        hook_system: HookSystem,
+    ) -> ToolResult:
+        result = self._redactor.scrub_result(result)
+        await hook_system.trigger_after_tool(name, params, result)
         return result
 
 def create_default_registry(config:Config) -> ToolRegistry:

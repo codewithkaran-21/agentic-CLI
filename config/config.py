@@ -14,8 +14,52 @@ class ModelConfig(BaseModel):
 
 class ShellEnvironmentPolicy(BaseModel):
     ignore_default_excludes : bool = False
-    exclude_patterns : list[str] = Field(default_factory= lambda : ["*KEY*", "*TOKEN*", "*SECRET*"])
+    exclude_patterns : list[str] = Field(
+        default_factory=lambda: [
+            "*KEY*",
+            "*TOKEN*",
+            "*SECRET*",
+            "*PASSWORD*",
+            "*PASSWD*",
+            "*CREDENTIAL*",
+        ]
+    )
     set_vars : dict[str,str] = Field(default_factory=dict)
+
+
+class SandboxConfig(BaseModel):
+    mode: str = Field("host", pattern="^(host|docker)$")
+    image: str = Field(
+        "python:3.12-slim",
+        pattern=r"^[A-Za-z0-9][A-Za-z0-9._:/@-]*$",
+    )
+    network_enabled: bool = False
+    memory_limit: str = Field("512m", pattern=r"^\d+[kKmMgG]?$")
+    cpus: float = Field(1.0, gt=0)
+    pids_limit: int = Field(64, ge=1)
+    fallback_to_host: bool = False
+
+
+class SecurityConfig(BaseModel):
+    allow_outside_workspace: bool = False
+    allow_protected_paths: bool = False
+    protected_patterns: list[str] = Field(
+        default_factory=lambda: [
+            ".env",
+            ".env.*",
+            ".ssh",
+            ".aws",
+            "*.pem",
+            "*.key",
+            "id_rsa*",
+            "id_ed25519*",
+            "credentials",
+            "credentials.*",
+        ]
+    )
+    redact_sensitive_environment: bool = True
+    redact_min_length: int = Field(8, ge=1)
+
 
 class MCPServerConfig(BaseModel):
     enabled: bool = True
@@ -82,6 +126,8 @@ class Config(BaseModel):
     model : ModelConfig = Field(default_factory=ModelConfig)
     cwd :  Path = Field(default_factory=Path.cwd)
     shell_environment : ShellEnvironmentPolicy = Field(default_factory=ShellEnvironmentPolicy)
+    sandbox: SandboxConfig = Field(default_factory=SandboxConfig)
+    security: SecurityConfig = Field(default_factory=SecurityConfig)
     hooks_enabled : bool = False
 
     hooks: list[HookConfig] = Field(default_factory=list) 

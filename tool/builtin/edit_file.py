@@ -9,7 +9,7 @@ from tool.base import (
 )
 from pydantic import BaseModel, Field
 
-from utils.paths import ensure_parent_directory, resolve_path
+from utils.paths import ensure_parent_directory
 
 
 class EditParams(BaseModel):
@@ -46,7 +46,7 @@ class EditTool(Tool):
         invocation: ToolInvocation,
     ) -> ToolConfirmation | None:
         params = EditParams(**invocation.params)
-        path = resolve_path(invocation.cwd, params.path)
+        path = self.resolve_safe_path(invocation.cwd, params.path)
 
         is_new_file = not path.exists()
 
@@ -89,7 +89,10 @@ class EditTool(Tool):
 
     async def execute(self, invocation: ToolInvocation) -> ToolResult:
         params = EditParams(**invocation.params)
-        path = resolve_path(invocation.cwd, params.path)
+        try:
+            path = self.resolve_safe_path(invocation.cwd, params.path)
+        except ValueError as e:
+            return ToolResult.error_result(str(e))
 
         if not path.exists():
             if params.old_string:

@@ -1,6 +1,6 @@
 from pydantic import BaseModel , Field 
 from tool.base import FileDiff, Tool, ToolConfirmation, ToolInvocation, ToolKind, ToolResult
-from utils.paths import ensure_parent_directory, resolve_path
+from utils.paths import ensure_parent_directory
 
 class WriteFileParams(BaseModel):
     path : str = Field(
@@ -24,7 +24,7 @@ class WriteFileTool(Tool):
 
     async def get_confirmation(self,invocation : ToolInvocation,) -> ToolConfirmation | None:
         params = WriteFileParams(**invocation.params)
-        path = resolve_path(invocation.cwd , params.path)
+        path = self.resolve_safe_path(invocation.cwd, params.path)
 
         is_new_file = not path.exists()
 
@@ -54,7 +54,10 @@ class WriteFileTool(Tool):
 
     async def execute(self , invocation : ToolInvocation) -> ToolResult:
         params = WriteFileParams(**invocation.params)
-        path = resolve_path(invocation.cwd, params.path)
+        try:
+            path = self.resolve_safe_path(invocation.cwd, params.path)
+        except ValueError as e:
+            return ToolResult.error_result(str(e))
 
         is_new_file = not path.exists()
         old_content = ""
