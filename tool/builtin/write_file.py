@@ -1,5 +1,6 @@
 from pydantic import BaseModel , Field 
 from tool.base import FileDiff, Tool, ToolConfirmation, ToolInvocation, ToolKind, ToolResult
+from tool.diagnostics import append_post_edit_diagnostics
 from utils.paths import ensure_parent_directory
 
 class WriteFileParams(BaseModel):
@@ -83,7 +84,7 @@ class WriteFileTool(Tool):
             action = "Created" if is_new_file else "Updated"
             line_count = len(params.content.splitlines())
 
-            return ToolResult.success_result(
+            result = ToolResult.success_result(
                 f"{action} {path} {line_count} lines",
                 diff=FileDiff(
                     path=path,
@@ -98,6 +99,7 @@ class WriteFileTool(Tool):
                     "bytes": len(params.content.encode("utf-8")),
                 },
             )
+            return append_post_edit_diagnostics(result, path)
         except OSError as e:
             return ToolResult.error_result(f"Failed to write file: {e}")
 

@@ -3,7 +3,12 @@ import platform
 from config.config import Config
 from tool.base import Tool
 
-def get_system_prompt(config : Config, user_memory: str | None = None , tool : list[Tool] = None) -> str:
+def get_system_prompt(
+    config: Config,
+    user_memory: str | None = None,
+    tool: list[Tool] = None,
+    repo_map: str | None = None,
+) -> str:
 
     parts = []
 
@@ -19,6 +24,9 @@ def get_system_prompt(config : Config, user_memory: str | None = None , tool : l
     if config.user_instructions:
         parts.append(_get_user_instructions_section(config.user_instructions))
 
+    if repo_map:
+        parts.append(_get_repo_map_section(repo_map))
+
     if user_memory:
         parts.append(_get_memory_section(user_memory))
 
@@ -26,6 +34,16 @@ def get_system_prompt(config : Config, user_memory: str | None = None , tool : l
         parts.append(_get_tool_guidelines_section(tool))
 
     return "\n\n".join(parts)
+
+
+def _get_repo_map_section(repo_map: str) -> str:
+    return f"""# Repository Map
+
+The following is a compact, AST-derived outline of Python modules, imports, and
+top-level symbols. Use it to navigate the project, but inspect source files to
+confirm implementation details before making changes.
+
+{repo_map}"""
 
 
 def _get_identity_section() -> str:

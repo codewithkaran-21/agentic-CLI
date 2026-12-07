@@ -137,6 +137,7 @@ class Config(BaseModel):
     allowed_tools : list[str] | None = Field(None,description="If set, only these tools are availabile for the agent")
 
     max_tool_output_tokens : int = 50000
+    repo_map_token_budget: int = Field(1800, ge=100, le=10000)
     devloper_instructions : str | None = None
     user_instructions : str | None = None 
     debug : bool =  False 

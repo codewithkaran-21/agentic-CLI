@@ -12,6 +12,7 @@ from config.loader import get_data_dir
 from context.compaction import ChatCompactor
 from context.loop_detector import LoopDetector
 from context.manager import ContextManager
+from context.repo_map import RepoMapGenerator
 from hooks.hooks_system import HookSystem
 from saftey.approval import ApprovalManager
 from tool.discovery import ToolDiscoveryManager
@@ -60,10 +61,16 @@ class Session:
     async def initialize(self) -> None:
         await self.mcp_manager.initialize()
         self.mcp_manager.register_tools(self.tool_registry)
+        repo_map = RepoMapGenerator(
+            root=self.config.cwd,
+            model_name=self.config.model_name,
+            token_budget=self.config.repo_map_token_budget,
+        ).generate()
         self.context_manager = ContextManager(
             config = self.config,
             user_memory=self._load_memory(),
-            tools = self.tool_registry.get_tools()
+            tools = self.tool_registry.get_tools(),
+            repo_map=repo_map,
         )
 
     def _load_memory(self) -> str | None:

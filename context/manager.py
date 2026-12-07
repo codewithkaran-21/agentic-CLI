@@ -36,8 +36,14 @@ class ContextManager:
     PRUNE_PROTECT_TOKENS = 40_000
     PRUNE_MINIMUM_TOKENS = 20_000
 
-    def __init__(self , config: Config , user_memory : str | None , tools : list[Tool] | None) -> None:
-        self._system_prompt = get_system_prompt(config , user_memory, tools)
+    def __init__(
+        self,
+        config: Config,
+        user_memory: str | None,
+        tools: list[Tool] | None,
+        repo_map: str | None = None,
+    ) -> None:
+        self._system_prompt = get_system_prompt(config, user_memory, tools, repo_map)
         self.config = config
         self._model_name = self.config.model_name
         self._messages : list[MessageItem] = []

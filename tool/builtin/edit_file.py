@@ -9,6 +9,7 @@ from tool.base import (
 )
 from pydantic import BaseModel, Field
 
+from tool.diagnostics import append_post_edit_diagnostics
 from utils.paths import ensure_parent_directory
 
 
@@ -105,7 +106,7 @@ class EditTool(Tool):
 
             line_count = len(params.new_string.splitlines())
 
-            return ToolResult.success_result(
+            result = ToolResult.success_result(
                 f"Created {path} {line_count} lines",
                 diff=FileDiff(
                     path=path,
@@ -119,6 +120,7 @@ class EditTool(Tool):
                     "lines": line_count,
                 },
             )
+            return append_post_edit_diagnostics(result, path)
 
         old_content = path.read_text(encoding="utf-8")
 
@@ -171,7 +173,7 @@ class EditTool(Tool):
         elif line_diff < 0:
             diff_msg = f" ({line_diff} lines)"
 
-        return ToolResult.success_result(
+        result = ToolResult.success_result(
             f"Edited {path}: replaced {replace_count} occurrence(s){diff_msg}",
             diff=FileDiff(path=path, old_content=old_content, new_content=new_content),
             metadata={
@@ -180,6 +182,7 @@ class EditTool(Tool):
                 "line_diff": line_diff,
             },
         )
+        return append_post_edit_diagnostics(result, path)
 
     def _no_match_error(self, old_string: str, content: str, path: Path) -> ToolResult:
         lines = content.splitlines()

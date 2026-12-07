@@ -340,6 +340,18 @@ Responsibilities:
 
 This is the main mechanism for command-driven development workflows.
 
+### Repository map and edit diagnostics
+
+Each session adds a compact Python AST map—imports, top-level functions, classes,
+and class methods—to the system prompt. It ranks locally imported modules first
+and defaults to a 1,800-token budget, configurable with
+`repo_map_token_budget`. The map omits function default values and excludes
+generated and protected paths.
+
+After a successful `write_file` or `edit`, Python and stub files are compiled
+in memory. Syntax errors are attached to the tool result so the agent can
+correct them in its next turn; other languages are currently left unchanged.
+
 ---
 
 ## Security model
