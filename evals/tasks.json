@@ -1,0 +1,302 @@
+[
+  {
+    "id": "bugfix_off_by_one",
+    "category": "bugfix",
+    "difficulty": "easy",
+    "description": "Fix off-by-one pagination slice in paginate()",
+    "prompt": "Fix the off-by-one pagination bug in pagination.py so that all assertions in test_pagination.py pass.",
+    "files": {
+      "pagination.py": "def paginate(items: list, page: int, page_size: int) -> list:\n    if page < 1 or page_size < 1:\n        return []\n    start = page * page_size\n    return items[start : start + page_size]\n",
+      "test_pagination.py": "from pagination import paginate\n\ndata = [1, 2, 3, 4, 5]\nassert paginate(data, 1, 2) == [1, 2]\nassert paginate(data, 2, 2) == [3, 4]\nassert paginate(data, 3, 2) == [5]\nassert paginate(data, 0, 2) == []\nprint('OK')\n"
+    },
+    "verify_command": "python test_pagination.py",
+    "mock_turns": [
+      {
+        "tool_calls": [
+          {
+            "name": "edit",
+            "arguments": {
+              "path": "pagination.py",
+              "old_string": "    start = page * page_size",
+              "new_string": "    start = (page - 1) * page_size"
+            }
+          }
+        ]
+      },
+      {
+        "text": "Fixed pagination offset in pagination.py."
+      }
+    ]
+  },
+  {
+    "id": "bugfix_division_zero",
+    "category": "bugfix",
+    "difficulty": "easy",
+    "description": "Handle empty input list in average() without ZeroDivisionError",
+    "prompt": "Update stats.py so average([]) returns 0.0 instead of raising ZeroDivisionError, and verify with test_stats.py.",
+    "files": {
+      "stats.py": "def average(numbers: list[float]) -> float:\n    return sum(numbers) / len(numbers)\n",
+      "test_stats.py": "from stats import average\n\nassert average([2, 4, 6]) == 4.0\nassert average([]) == 0.0\nprint('OK')\n"
+    },
+    "verify_command": "python test_stats.py",
+    "mock_turns": [
+      {
+        "tool_calls": [
+          {
+            "name": "edit",
+            "arguments": {
+              "path": "stats.py",
+              "old_string": "def average(numbers: list[float]) -> float:\n    return sum(numbers) / len(numbers)",
+              "new_string": "def average(numbers: list[float]) -> float:\n    if not numbers:\n        return 0.0\n    return sum(numbers) / len(numbers)"
+            }
+          }
+        ]
+      },
+      {
+        "text": "Guarded empty list in average()."
+      }
+    ]
+  },
+  {
+    "id": "feature_kv_parser",
+    "category": "feature",
+    "difficulty": "medium",
+    "description": "Implement parse_env_lines() skipping comments and blank lines",
+    "prompt": "Implement parse_env_lines(text: str) -> dict[str, str] in env_parser.py so test_env_parser.py passes. Ignore blank lines and lines starting with '#', and preserve '=' inside values.",
+    "files": {
+      "env_parser.py": "def parse_env_lines(text: str) -> dict[str, str]:\n    raise NotImplementedError\n",
+      "test_env_parser.py": "from env_parser import parse_env_lines\n\nsample = \"\"\"\n# Database settings\nHOST = localhost\nTOKEN=abc=123==\n\nPORT=5432\n\"\"\"\nassert parse_env_lines(sample) == {\n    'HOST': 'localhost',\n    'TOKEN': 'abc=123==',\n    'PORT': '5432',\n}\nprint('OK')\n"
+    },
+    "verify_command": "python test_env_parser.py",
+    "mock_turns": [
+      {
+        "tool_calls": [
+          {
+            "name": "write_file",
+            "arguments": {
+              "path": "env_parser.py",
+              "content": "def parse_env_lines(text: str) -> dict[str, str]:\n    result: dict[str, str] = {}\n    for raw in text.splitlines():\n        line = raw.strip()\n        if not line or line.startswith('#') or '=' not in line:\n            continue\n        key, value = line.split('=', 1)\n        result[key.strip()] = value.strip()\n    return result\n"
+            }
+          }
+        ]
+      },
+      {
+        "text": "Implemented parse_env_lines in env_parser.py."
+      }
+    ]
+  },
+  {
+    "id": "refactor_slugify",
+    "category": "refactor",
+    "difficulty": "easy",
+    "description": "Normalize consecutive separators in slugify()",
+    "prompt": "Fix slugify() in text_utils.py so consecutive spaces/punctuation collapse into a single hyphen with no leading or trailing hyphens.",
+    "files": {
+      "text_utils.py": "def slugify(text: str) -> str:\n    return text.lower().replace(' ', '-')\n",
+      "test_text_utils.py": "from text_utils import slugify\n\nassert slugify('Hello,   World!') == 'hello-world'\nassert slugify('  Agentic CLI v2  ') == 'agentic-cli-v2'\nprint('OK')\n"
+    },
+    "verify_command": "python test_text_utils.py",
+    "mock_turns": [
+      {
+        "tool_calls": [
+          {
+            "name": "write_file",
+            "arguments": {
+              "path": "text_utils.py",
+              "content": "import re\n\ndef slugify(text: str) -> str:\n    cleaned = re.sub(r'[^a-z0-9]+', '-', text.lower())\n    return cleaned.strip('-')\n"
+            }
+          }
+        ]
+      },
+      {
+        "text": "Updated slugify() to collapse non-alphanumeric separators."
+      }
+    ]
+  },
+  {
+    "id": "multi_file_import_fix",
+    "category": "multi-file",
+    "difficulty": "medium",
+    "description": "Fix broken import and argument order across pricing.py and checkout.py",
+    "prompt": "Fix the import and function call mismatch between pricing.py and checkout.py so test_checkout.py passes.",
+    "files": {
+      "pricing.py": "def apply_discount(amount: float, percent: float) -> float:\n    return round(amount * (1.0 - percent / 100.0), 2)\n",
+      "checkout.py": "from pricing import calculate_discount\n\ndef total_with_discount(price: float, discount_pct: float) -> float:\n    return calculate_discount(discount_pct, price)\n",
+      "test_checkout.py": "from checkout import total_with_discount\n\nassert total_with_discount(100.0, 15.0) == 85.0\nassert total_with_discount(50.0, 0.0) == 50.0\nprint('OK')\n"
+    },
+    "verify_command": "python test_checkout.py",
+    "mock_turns": [
+      {
+        "tool_calls": [
+          {
+            "name": "write_file",
+            "arguments": {
+              "path": "checkout.py",
+              "content": "from pricing import apply_discount\n\ndef total_with_discount(price: float, discount_pct: float) -> float:\n    return apply_discount(price, discount_pct)\n"
+            }
+          }
+        ]
+      },
+      {
+        "text": "Fixed import and argument order in checkout.py."
+      }
+    ]
+  },
+  {
+    "id": "json_nested_lookup",
+    "category": "bugfix",
+    "difficulty": "medium",
+    "description": "Fix deep_get() handling of missing intermediate keys and falsy values",
+    "prompt": "Fix deep_get() in dict_utils.py so missing keys return default and valid falsy values (0, False, '') are returned rather than replaced by default.",
+    "files": {
+      "dict_utils.py": "def deep_get(data: dict, dotted_key: str, default=None):\n    cur = data\n    for part in dotted_key.split('.'):\n        cur = cur.get(part)\n    return cur or default\n",
+      "test_dict_utils.py": "from dict_utils import deep_get\n\npayload = {'a': {'b': 0, 'flag': False}, 'empty': ''}\nassert deep_get(payload, 'a.b', 99) == 0\nassert deep_get(payload, 'a.flag', True) is False\nassert deep_get(payload, 'empty', 'fallback') == ''\nassert deep_get(payload, 'a.missing.deep', 'fallback') == 'fallback'\nprint('OK')\n"
+    },
+    "verify_command": "python test_dict_utils.py",
+    "mock_turns": [
+      {
+        "tool_calls": [
+          {
+            "name": "write_file",
+            "arguments": {
+              "path": "dict_utils.py",
+              "content": "def deep_get(data: dict, dotted_key: str, default=None):\n    cur = data\n    for part in dotted_key.split('.'):\n        if not isinstance(cur, dict) or part not in cur:\n            return default\n        cur = cur[part]\n    return cur\n"
+            }
+          }
+        ]
+      },
+      {
+        "text": "Fixed deep_get() traversal and falsy value handling."
+      }
+    ]
+  },
+  {
+    "id": "async_retry_bug",
+    "category": "bugfix",
+    "difficulty": "medium",
+    "description": "Fix retry loop in retry_async() to allow max_retries attempts after initial call",
+    "prompt": "Fix retry_async() in retry_util.py so a flaky function that fails twice and succeeds on the 3rd attempt passes with max_retries=2.",
+    "files": {
+      "retry_util.py": "async def retry_async(fn, max_retries: int = 2):\n    for _ in range(max_retries):\n        try:\n            return await fn()\n        except Exception:\n            pass\n    raise RuntimeError('exhausted')\n",
+      "test_retry_util.py": "import asyncio\nfrom retry_util import retry_async\n\ncalls = 0\nasync def flaky():\n    global calls\n    calls += 1\n    if calls < 3:\n        raise ValueError('transient')\n    return 'ok'\n\nassert asyncio.run(retry_async(flaky, max_retries=2)) == 'ok'\nprint('OK')\n"
+    },
+    "verify_command": "python test_retry_util.py",
+    "mock_turns": [
+      {
+        "tool_calls": [
+          {
+            "name": "write_file",
+            "arguments": {
+              "path": "retry_util.py",
+              "content": "async def retry_async(fn, max_retries: int = 2):\n    last_exc = None\n    for _ in range(max_retries + 1):\n        try:\n            return await fn()\n        except Exception as exc:\n            last_exc = exc\n    raise last_exc\n"
+            }
+          }
+        ]
+      },
+      {
+        "text": "Fixed attempt count in retry_async()."
+      }
+    ]
+  },
+  {
+    "id": "file_creation_validators",
+    "category": "feature",
+    "difficulty": "easy",
+    "description": "Create validators.py implementing is_valid_port() and is_valid_email()",
+    "prompt": "Create validators.py with is_valid_port(port: int) -> bool (1..65535, excluding bool) and is_valid_email(email: str) -> bool so test_validators.py passes.",
+    "files": {
+      "test_validators.py": "from validators import is_valid_email, is_valid_port\n\nassert is_valid_port(80) is True\nassert is_valid_port(65535) is True\nassert is_valid_port(0) is False\nassert is_valid_port(70000) is False\nassert is_valid_port(True) is False\nassert is_valid_email('user@example.com') is True\nassert is_valid_email('bad-email') is False\nassert is_valid_email('a@b') is False\nprint('OK')\n"
+    },
+    "verify_command": "python test_validators.py",
+    "mock_turns": [
+      {
+        "tool_calls": [
+          {
+            "name": "write_file",
+            "arguments": {
+              "path": "validators.py",
+              "content": "import re\n\ndef is_valid_port(port: int) -> bool:\n    return isinstance(port, int) and not isinstance(port, bool) and 1 <= port <= 65535\n\ndef is_valid_email(email: str) -> bool:\n    return bool(re.match(r'^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$', email))\n"
+            }
+          }
+        ]
+      },
+      {
+        "text": "Created validators.py."
+      }
+    ]
+  },
+  {
+    "id": "regex_log_parser",
+    "category": "bugfix",
+    "difficulty": "medium",
+    "description": "Fix regex in parse_log_line() to handle hyphenated logger names and colons in message",
+    "prompt": "Fix parse_log_line() in log_parser.py so all assertions in test_log_parser.py pass.",
+    "files": {
+      "log_parser.py": "import re\n\nPATTERN = re.compile(r'^\\[(?P<level>\\w+)\\]\\s+(?P<service>\\w+):\\s+(?P<message>[^:]+)$')\n\ndef parse_log_line(line: str) -> dict[str, str] | None:\n    m = PATTERN.match(line.strip())\n    return m.groupdict() if m else None\n",
+      "test_log_parser.py": "from log_parser import parse_log_line\n\nr1 = parse_log_line('[ERROR] auth-service: Token failed: expired at 12:00')\nassert r1 == {'level': 'ERROR', 'service': 'auth-service', 'message': 'Token failed: expired at 12:00'}\nr2 = parse_log_line('not a log')\nassert r2 is None\nprint('OK')\n"
+    },
+    "verify_command": "python test_log_parser.py",
+    "mock_turns": [
+      {
+        "tool_calls": [
+          {
+            "name": "edit",
+            "arguments": {
+              "path": "log_parser.py",
+              "old_string": "PATTERN = re.compile(r'^\\[(?P<level>\\w+)\\]\\s+(?P<service>\\w+):\\s+(?P<message>[^:]+)$')",
+              "new_string": "PATTERN = re.compile(r'^\\[(?P<level>\\w+)\\]\\s+(?P<service>[\\w-]+):\\s+(?P<message>.+)$')"
+            }
+          }
+        ]
+      },
+      {
+        "text": "Updated log parser regex."
+      }
+    ]
+  },
+  {
+    "id": "shell_test_and_fix",
+    "category": "multi-step",
+    "difficulty": "medium",
+    "description": "Inspect cache.py, run tests via shell, and fix TTL expiration boundary",
+    "prompt": "Check cache.py and test_cache.py, fix the TTL expiration bug (>= instead of >), and run test_cache.py to verify.",
+    "files": {
+      "cache.py": "class SimpleCache:\n    def __init__(self):\n        self._store = {}\n\n    def set(self, key: str, value, expires_at: float) -> None:\n        self._store[key] = (value, expires_at)\n\n    def get(self, key: str, now: float):\n        if key not in self._store:\n            return None\n        value, expires_at = self._store[key]\n        if now > expires_at:\n            del self._store[key]\n            return None\n        return value\n",
+      "test_cache.py": "from cache import SimpleCache\n\nc = SimpleCache()\nc.set('k', 'v', expires_at=10.0)\nassert c.get('k', now=9.5) == 'v'\nassert c.get('k', now=10.0) is None\nprint('OK')\n"
+    },
+    "verify_command": "python test_cache.py",
+    "mock_turns": [
+      {
+        "tool_calls": [
+          {
+            "name": "read_file",
+            "arguments": {"path": "cache.py"}
+          }
+        ]
+      },
+      {
+        "tool_calls": [
+          {
+            "name": "edit",
+            "arguments": {
+              "path": "cache.py",
+              "old_string": "        if now > expires_at:",
+              "new_string": "        if now >= expires_at:"
+            }
+          }
+        ]
+      },
+      {
+        "tool_calls": [
+          {
+            "name": "shell",
+            "arguments": {"command": "python test_cache.py"}
+          }
+        ]
+      },
+      {
+        "text": "Fixed TTL boundary and verified test_cache.py passes."
+      }
+    ]
+  }
+]

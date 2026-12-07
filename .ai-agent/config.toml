@@ -15,8 +15,8 @@ command='python3 ./scripts/test_tool.py'
 
 [mcp_servers.filesystem]
 command = "npx"
-args = ["-y", "@modelcontextprotocol/server-filesystem","/Users/codey/desktop/ai-agent","/tmp"]
+args = ["-y", "@modelcontextprotocol/server-filesystem", "C:\\Users\\codey\\desktop\\ai-agent", "C:\\tmp"]
 
 [mcp_servers.filesystem2]
 command = "npx"
-args = ["-y","@modelcontentprotocol/server-filesystem2","/Users/codey/desktop/ai-agent","/tmp"]
+args = ["-y", "@modelcontextprotocol/server-filesystem2", "C:\\Users\\codey\\desktop\\ai-agent", "C:\\tmp"]

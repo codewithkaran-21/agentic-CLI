@@ -169,6 +169,9 @@ venv.bak/
 # mkdocs/Zensical documentation
 /site
 
+# Eval generated reports
+evals/results/
+
 # mypy
 .mypy_cache/
 .dmypy.json
